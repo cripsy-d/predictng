@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Activity, ArrowDownLeft, ArrowRight, ArrowUpRight, BarChart3, Check, CheckCircle2, ChevronRight, CircleHelp, Clock3, Compass, FileText, LayoutDashboard, LogOut, Menu, MessageCircle, Plus, Search, ShieldCheck, Target, UserRound, Wallet, X } from 'lucide-react'
 import './prediction.css'
+import { TERMS_VERSION } from '../shared/policies.js'
 
 const navigation = [
   ['overview','Dashboard',LayoutDashboard], ['markets','Prediction markets',BarChart3],
@@ -40,22 +41,20 @@ export default function PredictionApp() {
   const [category,setCategory] = useState('All')
   const [search,setSearch] = useState('')
   const [statusFilter,setStatusFilter] = useState('Open')
-  const publicPage = location.pathname.toLowerCase().endsWith('/web.html')
   async function refresh() {
     const [m,w] = await Promise.all([api('/api/predictions/markets'),api('/api/predictions/wallet')])
     setMarkets(m.markets); setCanManage(m.canManage); setWallet(w)
   }
   useEffect(() => {
-    if (publicPage) { setLoading(false); return }
     let active = true
     async function load() {
       try {
         const me = await api('/api/auth/me')
         if (!active) return
         setUser(me.user)
-        await refresh()
+        if (me.user.termsAccepted) await refresh()
       } catch (err) {
-        if (active && /sign in|session/i.test(err.message)) location.replace('/auth.html?mode=signin&next=' + encodeURIComponent('/index.html' + location.hash))
+        if (active && /sign in|session/i.test(err.message)) location.replace('/login.html?next=' + encodeURIComponent('/dashboard.html' + location.hash))
         else if (active) setError(err.message)
       } finally { if (active) setLoading(false) }
     }
@@ -73,7 +72,7 @@ export default function PredictionApp() {
     const key = e => { if (e.key === 'Escape') { setSelected(null); setMobile(false) } }
     window.addEventListener('keydown',key); return () => window.removeEventListener('keydown',key)
   }, [])
-  function navigate(id) { setPage(id); location.hash = '/' + id; setMobile(false); window.scrollTo({top:0,behavior:'smooth'}) }
+  function navigate(id) { setPage(id); location.hash = '/' + id; setMobile(false); window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}) }
   function openBet(m) { setSelected(m); setChoice(null); setError('') }
   async function placeBet() {
     if (!selected || choice === null || busy) return
@@ -84,7 +83,7 @@ export default function PredictionApp() {
     } catch (err) { setError(err.message) } finally { setBusy(false) }
   }
   async function logout() {
-    try { await post('/api/auth/logout',{}); location.assign('/auth.html?mode=signin') } catch (err) { setNotice(err.message) }
+    try { await post('/api/auth/logout',{}); location.assign('/login.html') } catch (err) { setNotice(err.message) }
   }
   async function saveProfile(values) {
     const data = await api('/api/profile',{method:'PATCH',body:JSON.stringify(values)})
@@ -92,14 +91,25 @@ export default function PredictionApp() {
   }
   const openMarkets = markets.filter(isOpen)
   const visible = markets.filter(m => (statusFilter === 'All' || (statusFilter === 'Open' ? isOpen(m) : !isOpen(m))) && (category === 'All' || m.category === category) && m.title.toLowerCase().includes(search.toLowerCase()))
-  if (publicPage) return <Landing />
   if (loading) return <div className="app-loading" role="status">Loading your dashboard…</div>
+  if (user && !user.termsAccepted) return <div className="consent-screen"><section className="bet-dialog">
+    <div className="eyebrow-pred">ACCOUNT UPDATE</div><h1>Review the terms</h1>
+    <p>Read the <a href="/terms.html" target="_blank" rel="noreferrer">Terms & Conditions</a> and <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy Notice</a> before continuing.</p>
+    <button className="primary-pred full" disabled={busy} onClick={async () => {
+      setBusy(true)
+      try { await post('/api/auth/accept-terms',{accepted:true,version:TERMS_VERSION}); setUser(u=>({...u,termsAccepted:true})); await refresh() }
+      catch (err) { setError(err.message) } finally { setBusy(false) }
+    }}>Accept terms and continue</button>
+    <button className="outline-pred full" onClick={logout}>Sign out</button>
+    {error && <p role="alert">{error}</p>}
+  </section></div>
   return <div className="prediction-app">
     {mobile && <button className="nav-overlay" aria-label="Close navigation" onClick={() => setMobile(false)}/>}
     <aside className={'pred-sidebar ' + (mobile ? 'is-open' : '')}>
       <button className="pred-brand" onClick={() => navigate('overview')}><span className="brand-symbol"><Activity size={23}/></span><span>Predict<span className="brand-accent">NG</span><small>Prediction platform</small></span></button>
       <div className="nav-label">WORKSPACE</div>
       <nav aria-label="Main navigation">{navigation.map(([id,label,Icon]) => <button key={id} className={page === id ? 'nav-selected' : ''} aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={19}/>{label}</button>)}</nav>
+      <a className="workspace-help" href="/help.html">Help & policies <ArrowUpRight size={15}/></a>
       <div className="sidebar-account"><span className="avatar">{(user?.name || 'M').slice(0,1).toUpperCase()}</span><button onClick={() => navigate('profile')}><strong>{user?.name || 'Member'}</strong><small>Account settings</small></button><button aria-label="Sign out" onClick={logout}><LogOut size={17}/></button></div>
     </aside>
     <div className="pred-main">
@@ -107,6 +117,7 @@ export default function PredictionApp() {
       <main className="pred-content">
         <div className="demo-notice"><ShieldCheck size={16}/> Demo mode · Credits have no cash value.</div>
         {error && <div className="error-banner" role="alert">{error}<button onClick={() => {setError(''); refresh().catch(e => setError(e.message))}}>Retry</button></div>}
+        <div className="page-transition" key={page}>
         {page === 'overview' && <>
           <div className="pred-heading"><div><div className="eyebrow-pred">YOUR DASHBOARD</div><h1>Welcome{user?.name ? ', ' + user.name.split(' ')[0] : ' back'}.</h1><p>Explore outcomes, track your predictions, and manage your balance.</p></div></div>
           <section className="pred-hero"><div><div className="hero-tag"><span/> PREDICTION MARKETS</div><h2>What do you think<br/>will happen?</h2><p>Choose True or False on an outcome. Each prediction uses ₦1,000 in demo credit.</p><button className="primary-pred" onClick={() => navigate('markets')}>Explore markets <ArrowRight size={17}/></button></div><div className="hero-photo" aria-hidden="true"/></section>
@@ -141,6 +152,7 @@ export default function PredictionApp() {
         {page === 'profile' && <Profile user={user} onSave={saveProfile}/>}
         {page === 'community' && <Community onNotice={setNotice}/>}
         {page === 'guide' && <Guide onExplore={() => navigate('markets')}/>}
+        </div>
       </main>
     </div>
     {selected && <div className="pred-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) setSelected(null) }}>
@@ -208,12 +220,27 @@ function MarketAdmin({markets,onRefresh,onNotice}) {
   const [title,setTitle] = useState(''), [description,setDescription] = useState(''), [category,setCategory] = useState('Other'), [closes,setCloses] = useState(''), [marketId,setMarketId] = useState(''), [outcome,setOutcome] = useState('TRUE'), [error,setError] = useState('')
   async function create(e) { e.preventDefault(); try { await post('/api/predictions/markets',{title,description,category,closesAt:new Date(closes).toISOString()},adminKey); setTitle('');setDescription('');setCloses('');setError('');await onRefresh();onNotice('Market created.') } catch (err) { setError(err.message) } }
   async function resolve(e) { e.preventDefault(); if (!window.confirm('Confirm final market resolution? This distributes demo credits.')) return; try { await post('/api/predictions/markets/' + marketId + '/resolve',{outcome},adminKey);setError('');await onRefresh();onNotice('Market resolved.') } catch (err) { setError(err.message) } }
-  return <details className="admin-panel"><summary>Market management</summary><label className="admin-key">Administrator key<input type="password" autoComplete="off" value={adminKey} onChange={e=>setAdminKey(e.target.value)}/></label><form className="settings-form" onSubmit={create}>
+  return <details className="admin-panel"><summary>Market management</summary><label className="admin-key">Administrator key<input type="password" autoComplete="off" value={adminKey} onChange={e=>setAdminKey(e.target.value)}/></label><SupportInbox adminKey={adminKey}/><form className="settings-form" onSubmit={create}>
     <label>Question<input value={title} onChange={e=>setTitle(e.target.value)} minLength={8} maxLength={180} required/></label>
     <label>Resolution criteria<textarea value={description} onChange={e=>setDescription(e.target.value)} minLength={20} maxLength={1500} required/></label>
     <label>Category<select value={category} onChange={e=>setCategory(e.target.value)}>{categories.slice(1).map(c=><option key={c}>{c}</option>)}</select></label>
     <label>Closing time<input type="datetime-local" value={closes} onChange={e=>setCloses(e.target.value)} required/></label><button className="primary-pred">Create market</button>
   </form><form className="settings-form" onSubmit={resolve}><label>Closed market<select value={marketId} onChange={e=>setMarketId(e.target.value)} required><option value="">Select market</option>{markets.filter(m=>m.status==='OPEN' && !isOpen(m)).map(m=><option key={m.id} value={m.id}>{m.title}</option>)}</select></label>
     <label>Outcome<select value={outcome} onChange={e=>setOutcome(e.target.value)}><option>TRUE</option><option>FALSE</option><option>VOID</option></select></label><button className="primary-pred" disabled={!marketId}>Resolve market</button></form>{error && <p role="alert">{error}</p>}</details>
+}
+function SupportInbox({adminKey}) {
+  const [items,setItems]=useState(null),[error,setError]=useState('')
+  async function load() {
+    try { const data=await api('/api/admin/support',{headers:{'X-Prediction-Admin-Key':adminKey}});setItems(data.requests);setError('') }
+    catch(err){setError(err.message)}
+  }
+  async function close(id) {
+    try { await api('/api/admin/support/'+id,{method:'PATCH',body:'{}',headers:{'X-Prediction-Admin-Key':adminKey}});await load() }
+    catch(err){setError(err.message)}
+  }
+  return <details className="support-inbox"><summary>Support inbox</summary><button className="outline-pred" disabled={!adminKey} onClick={load}>Load requests</button>
+    {error && <p role="alert">{error}</p>}{items?.length===0 && <p>No requests.</p>}
+    {items?.map(item=><article className="community-post" key={item.id}><strong>{item.topic} · {item.status}</strong><small>{item.email}</small><p>{item.message}</p>
+      {item.status==='OPEN' && <button className="outline-pred" onClick={()=>close(item.id)}>Close request</button>}</article>)}</details>
 }
 function Landing() { return <div className="landing"><header><div className="pred-brand"><span className="brand-symbol"><Activity size={23}/></span><span>Predict<span className="brand-accent">NG</span></span></div><a className="outline-pred" href="/auth.html?mode=signin">Sign in</a></header><main><div className="landing-copy"><div className="eyebrow-pred">PREDICTION MARKETS</div><h1>Predict the outcome.</h1><p>Explore questions, choose True or False, and track your predictions with a fixed ₦1,000 demo stake.</p><div className="landing-actions"><a className="primary-pred" href="/auth.html?mode=signup">Create account <ArrowRight size={17}/></a><a className="outline-pred" href="/auth.html?mode=signin">Sign in</a></div><small>Demo credits have no cash value.</small></div><div className="landing-photo"/></main></div> }

@@ -14,7 +14,7 @@ function authorizedAdmin(req) {
   return crypto.timingSafeEqual(crypto.createHash('sha256').update(expected).digest(), crypto.createHash('sha256').update(provided).digest())
 }
 
-export function predictionRouter({ pool, requireSession, requireSameOrigin }) {
+export function predictionRouter({ pool, requireSession, requireSameOrigin, requireTerms }) {
   const router = express.Router()
   const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res)).catch(next)
   async function transaction(fn) {
@@ -34,6 +34,7 @@ export function predictionRouter({ pool, requireSession, requireSameOrigin }) {
     if (created.rowCount) await client.query("INSERT INTO prediction_ledger (user_address, amount_kobo, kind) VALUES ($1,$2,'DEMO_CREDIT')", [address, DEMO_CREDIT.toString()])
   }
   router.use(requireSession)
+  router.use(requireTerms)
   router.get('/markets', wrap(async (req, res) => {
     const result = await pool.query(`SELECT m.*, COALESCE(t.total,0)::text AS total_kobo,
       COALESCE(t.true_total,0)::text AS true_kobo, COALESCE(t.count,0)::int AS participants,

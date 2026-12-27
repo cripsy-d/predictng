@@ -9,9 +9,17 @@ Use Node.js 22 or newer.
 1. Copy .env.example to .env and adjust the local settings.
 2. Run npm install.
 3. Run npm run dev:local.
-4. Open the APP_ORIGIN address in .env. The public landing page is at /web.html.
+4. Open the APP_ORIGIN address in .env. The public welcome page is at /. Sign up at /signup.html or log in at /login.html. The member dashboard is at /dashboard.html.
 
 The local launcher starts PGlite when the configured loopback PostgreSQL port is available, applies migrations and starts the API and Vite. Existing PostgreSQL installations can be used through DATABASE_URL. PGlite data defaults to .local-pgdata-dev.
+
+## Public pages and accounts
+
+The welcome page links to the guide, market rules, terms and conditions, privacy notice, responsible play guidance and help desk. Registration records acceptance of the current terms version. Existing members must accept updated terms before placing predictions or posting to the community.
+
+Support requests are stored in the database and can be reviewed and closed in the administrator support inbox. Configure the administrator email allowlist and key as described below. Run migrations when upgrading an existing database.
+
+The policy pages describe the demo service. Before a public production launch, supply the operator's contact details and retention periods and have the policies reviewed for the intended jurisdiction.
 
 ## Prediction flow
 

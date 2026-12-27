@@ -13,3 +13,5 @@ dist/
 /.prediction-test-data/
 /IMG-20260601-WA0202.jpg
 /public/IMG-20260601-WA0202.jpg
+
+.account-test-data/

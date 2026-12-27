@@ -11,3 +11,5 @@ dist
 IMG-20260601-WA0202.jpg
 public/IMG-20260601-WA0202.jpg
 *.log
+
+.account-test-data/

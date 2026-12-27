@@ -11,6 +11,7 @@ import { rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
 import { pool } from './db.js'
 import { predictionRouter } from './predictions.js'
+import { TERMS_VERSION } from '../shared/policies.js'
 
 const app = express()
 const production = process.env.NODE_ENV === 'production'
@@ -92,6 +93,7 @@ const apiLimiter = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'd
 const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Too many sign-in attempts. Try again later.' } })
 const resetRequestLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Too many reset requests. Try again later.' } })
 const resetConfirmLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Too many code attempts. Request a new code later.' } })
+const supportLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Too many support requests. Please try again later.' } })
 app.use('/api', apiLimiter)
 
 function requireSameOrigin(req, res, next) {
@@ -140,6 +142,35 @@ const requireAdmin = (req, res, next) => {
   if (!adminEmails.has(String(req.userEmail || '').toLowerCase()) || !matches) return res.status(403).json({ error: 'Administrator access required.' })
   next()
 }
+
+const requireTerms = asyncRoute(async (req, res, next) => {
+  const result = await pool.query('SELECT terms_version FROM users WHERE address = $1', [req.address])
+  if (result.rows[0]?.terms_version !== TERMS_VERSION) return res.status(403).json({ error: 'Accept the current Terms & Conditions to continue.' })
+  next()
+})
+
+app.post('/api/support', requireSameOrigin, supportLimiter, asyncRoute(async (req, res) => {
+  const body = z.object({
+    email: emailSchema,
+    topic: z.enum(['Account access','Predictions','Privacy request','Other']),
+    message: z.string().trim().min(20).max(2000),
+  }).strict().safeParse(req.body)
+  if (!body.success) return res.status(400).json({ error: 'Enter a valid email, topic and message of 20–2,000 characters.' })
+  const result = await pool.query('INSERT INTO support_requests (email, topic, message) VALUES ($1,$2,$3) RETURNING id', [body.data.email.toLowerCase(), body.data.topic, body.data.message])
+  res.status(201).json({ reference: result.rows[0].id })
+}))
+
+app.get('/api/admin/support', requireSession, requireAdmin, asyncRoute(async (_req, res) => {
+  const result = await pool.query("SELECT id, email, topic, message, status, created_at FROM support_requests ORDER BY created_at DESC LIMIT 100")
+  res.json({ requests: result.rows })
+}))
+app.patch('/api/admin/support/:id', requireSameOrigin, requireSession, requireAdmin, asyncRoute(async (req, res) => {
+  const id = z.string().uuid().safeParse(req.params.id)
+  if (!id.success) return res.status(400).json({ error: 'Invalid request ID.' })
+  const result = await pool.query("UPDATE support_requests SET status = 'CLOSED' WHERE id = $1 RETURNING id", [id.data])
+  if (!result.rowCount) return res.status(404).json({ error: 'Support request not found.' })
+  res.json({ id: result.rows[0].id })
+}))
 
 app.get('/healthz', asyncRoute(async (_req, res) => {
   await pool.query('SELECT 1')
@@ -216,6 +247,8 @@ app.post('/api/auth/register', requireSameOrigin, authLimiter, asyncRoute(async 
     phone: z.string().trim().regex(/^\+?[0-9\s().-]{7,24}$/),
     password: z.string().min(12).max(128),
     confirmPassword: z.string().min(12).max(128),
+    termsAccepted: z.literal(true),
+    termsVersion: z.literal(TERMS_VERSION),
   }).refine(data => data.password === data.confirmPassword, { path: ['confirmPassword'] }).safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'Check your name, username, email, phone number, and password. Usernames use 3–24 letters, numbers, or underscores; passwords must be at least 12 characters and match.' })
   const { name, username, phone, password } = parsed.data
@@ -228,7 +261,7 @@ app.post('/api/auth/register', requireSameOrigin, authLimiter, asyncRoute(async 
     await client.query('BEGIN')
     const existing = await client.query('SELECT email, username FROM users WHERE lower(email) = $1 OR lower(username) = $2', [email, username])
     if (existing.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: existing.rows[0].email?.toLowerCase() === email ? 'An account with this email already exists. Sign in instead.' : 'That username is already taken. Choose another one.' }) }
-    await client.query('INSERT INTO users (address, name, username, email, phone, password_hash) VALUES ($1, $2, $3, $4, $5, $6)', [identityKey, name, username, email, phone, passwordHash])
+    await client.query('INSERT INTO users (address, name, username, email, phone, password_hash, terms_version, terms_accepted_at) VALUES ($1, $2, $3, $4, $5, $6, $7, now())', [identityKey, name, username, email, phone, passwordHash, TERMS_VERSION])
     await client.query('INSERT INTO user_activity (user_address) VALUES ($1) ON CONFLICT DO NOTHING', [identityKey])
     session = await issueSession(client, identityKey)
     await client.query('COMMIT')
@@ -279,8 +312,14 @@ app.patch('/api/profile', requireSameOrigin, requireSession, asyncRoute(async (r
 }))
 
 app.get('/api/auth/me', requireSession, asyncRoute(async (req, res) => {
-  const result = await pool.query('SELECT name, username, email, created_at FROM users WHERE address = $1', [req.address])
-  res.json({ user: { ...result.rows[0], authenticated: true } })
+  const result = await pool.query('SELECT name, username, email, created_at, terms_version FROM users WHERE address = $1', [req.address])
+  res.json({ user: { ...result.rows[0], authenticated: true, termsAccepted: result.rows[0].terms_version === TERMS_VERSION }, termsVersion: TERMS_VERSION })
+}))
+
+app.post('/api/auth/accept-terms', requireSameOrigin, requireSession, asyncRoute(async (req, res) => {
+  if (req.body?.accepted !== true || req.body?.version !== TERMS_VERSION) return res.status(400).json({ error: 'Accept the current Terms & Conditions to continue.' })
+  await pool.query('UPDATE users SET terms_version = $2, terms_accepted_at = now() WHERE address = $1', [req.address, TERMS_VERSION])
+  res.json({ accepted: true, version: TERMS_VERSION })
 }))
 
 app.post('/api/auth/logout', requireSameOrigin, asyncRoute(async (req, res) => {
@@ -313,7 +352,7 @@ app.get('/api/feed/:id/replies', asyncRoute(async (req, res) => {
   res.json({ replies: result.rows })
 }))
 
-app.post('/api/feed', requireSameOrigin, requireSession, asyncRoute(async (req, res) => {
+app.post('/api/feed', requireSameOrigin, requireSession, requireTerms, asyncRoute(async (req, res) => {
   const parsed = z.object({ body: z.string().trim().min(1).max(500), parentId: z.string().uuid().optional() }).safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'Posts must be between 1 and 500 characters.' })
   const result = await pool.query(`INSERT INTO posts (author_address, body, parent_id)
@@ -374,11 +413,11 @@ app.post('/api/feed/:id/reactions', requireSameOrigin, requireSession, asyncRout
   } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error } finally { client.release() }
 }))
 
-app.use('/api/predictions', predictionRouter({ pool, requireSession, requireSameOrigin }))
+app.use('/api/predictions', predictionRouter({ pool, requireSession, requireSameOrigin, requireTerms }))
 app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }))
 
 const distDir = path.resolve(dirname, '../dist')
-const memberPages = new Set(['/', '/index.html', '/dashboard.html', '/get_started.html', '/quests&bounties.html', '/community.html', '/governance.html', '/learn.html', '/quests', '/community', '/governance', '/learn'])
+const memberPages = new Set(['/dashboard.html', '/get_started.html', '/quests&bounties.html', '/community.html', '/governance.html', '/learn.html', '/quests', '/community', '/governance', '/learn'])
 app.use(asyncRoute(async (req, res, next) => {
   if (req.method !== 'GET' || !memberPages.has(decodeURIComponent(req.path).toLowerCase())) return next()
   const token = req.cookies[sessionCookie]
@@ -388,7 +427,7 @@ app.use(asyncRoute(async (req, res, next) => {
   }
   if (token) res.clearCookie(sessionCookie, { httpOnly: true, secure: production || process.env.COOKIE_SECURE === 'true', sameSite: 'lax', path: '/' })
   const nextPath = encodeURIComponent(req.originalUrl)
-  return res.redirect(302, `/auth.html?mode=signin&next=${nextPath}`)
+  return res.redirect(302, `/login.html?next=${nextPath}`)
 }))
 app.use(express.static(distDir, { maxAge: production ? '1h' : 0, immutable: false }))
 app.use((req, res, next) => {
