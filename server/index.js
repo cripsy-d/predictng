@@ -58,9 +58,9 @@ async function sendPasswordResetEmail(email, code) {
       from: process.env.EMAIL_FROM,
       reply_to: process.env.EMAIL_REPLY_TO || undefined,
       to: [email],
-      subject: 'Your PredictNG password reset code',
+      subject: 'Your Kawfee Odds password reset code',
       text: `Your password reset code is ${code}. It expires in 10 minutes. If you did not request this, ignore this email.`,
-      html: `<p>Your PredictNG password reset code is <strong>${code}</strong>.</p><p>It expires in 10 minutes. If you did not request this, ignore this email.</p>`,
+      html: `<p>Your Kawfee Odds password reset code is <strong>${code}</strong>.</p><p>It expires in 10 minutes. If you did not request this, ignore this email.</p>`,
     }),
   })
   if (!response.ok) throw new Error(`Email provider rejected the reset message (${response.status}).`)
@@ -478,7 +478,7 @@ async function startServer() {
     return
   }
 
-  server = app.listen(port, '0.0.0.0', () => console.info(`PredictNG API listening on port ${port}; database connected.`))
+  server = app.listen(port, '0.0.0.0', () => console.info(`Kawfee Odds API listening on port ${port}; database connected.`))
   server.requestTimeout = 30_000
   server.headersTimeout = 15_000
   server.keepAliveTimeout = 5_000

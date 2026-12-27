@@ -1,4 +1,4 @@
-# PredictNG
+# Kawfee Odds
 
 A naira-denominated True/False prediction platform built with React, Vite, Express and PostgreSQL.
 

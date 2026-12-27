@@ -33,7 +33,7 @@ function destination() {
   } catch { return '/dashboard.html' }
 }
 function Brand() {
-  return <a className="public-brand" href="/index.html" aria-label="PredictNG home"><span className="public-logo"><Activity size={23}/></span><span>Predict<b>NG</b></span></a>
+  return <a className="public-brand" href="/index.html" aria-label="Kawfee Odds home"><span className="public-logo"><Activity size={23}/></span><span>Kawfee <b>Odds</b></span></a>
 }
 function Header({page}) {
   const [open,setOpen] = useState(false)
@@ -48,7 +48,7 @@ function Header({page}) {
 function Footer() {
   return <footer className="public-footer"><div className="public-container"><div className="footer-top"><div><Brand/><p>A clearer way to explore prediction markets.</p></div>
     <nav aria-label="Policies and support">{policies.map(([href,label])=><a key={href} href={href}>{label}</a>)}</nav></div>
-    <div className="footer-bottom"><span>© {new Date().getFullYear()} PredictNG</span><span>Demo and real-money account modes</span></div></div></footer>
+    <div className="footer-bottom"><span>© {new Date().getFullYear()} Kawfee Odds</span><span>Demo and real-money account modes</span></div></div></footer>
 }
 const steps = [
   [Target,'Explore a question','Read the question, closing time and resolution criteria.'],
@@ -116,7 +116,7 @@ function Auth({mode}) {
         {!signup && <a className="forgot-link" href="/forgot-password.html">Forgot password?</a>}
         {error && <p className="public-error" role="alert">{error}</p>}
         <button className="public-button form-submit" disabled={busy}>{busy?'Please wait…':signup?'Create account':'Log in'} <ArrowRight size={17}/></button>
-      </form><p className="form-switch-text">{signup?'Already a member?':'New to PredictNG?'} <a href={other}>{signup?'Log in':'Create an account'}</a></p>
+      </form><p className="form-switch-text">{signup?'Already a member?':'New to Kawfee Odds?'} <a href={other}>{signup?'Log in':'Create an account'}</a></p>
     </section>
   </main>
 }
@@ -159,7 +159,7 @@ function SupportForm() {
     </form></section>
 }
 const content = {
-  'how-it-works': {title:'How it works',intro:'A guide to PredictNG account modes and predictions.',sections:[
+  'how-it-works': {title:'How it works',intro:'A guide to Kawfee Odds account modes and predictions.',sections:[
     ['Create an account','Sign up with your name, username, email, phone number and password. Your demo wallet starts with ₦10,000 in non-cash credits. Switch to Real money to register a separate account where available. Real accounts require independent verification and a confirmed deposit.'],
     ['Explore markets','Read each question, closing time and resolution criteria. Choose an open market that interests you.'],
     ['Make a prediction','Choose True or False and confirm the fixed ₦1,000 stake from your selected wallet. You can make one prediction per market in each mode.'],
@@ -172,7 +172,7 @@ const content = {
     ['Demo limitations','Demo credits have no cash value and cannot be transferred. Real-money markets require an approved account and verified funds. Pools are separate for each mode. Example markets are illustrative.'],
   ]},
   terms: {title:'Terms & Conditions',intro:'Version '+TERMS_VERSION+' · These terms cover demo and real-money account modes.',sections:[
-    ['Using PredictNG','PredictNG provides True/False prediction markets with separate demo and, where enabled, real-money accounts. By creating an account or accepting these terms, you agree to use the service in accordance with these terms and applicable law.'],
+    ['Using Kawfee Odds','Kawfee Odds provides True/False prediction markets with separate demo and, where enabled, real-money accounts. By creating an account or accepting these terms, you agree to use the service in accordance with these terms and applicable law.'],
     ['Your account','Provide accurate account details, keep your password secure and do not share access. Contact support if you suspect unauthorised access.'],
     ['Predictions and credits','Each entry uses ₦1,000 from the selected wallet. Demo credits have no cash value and cannot be transferred. Real accounts require eligibility review and confirmed deposits. Real-money predictions carry a risk of loss. Market rules describe closing, resolution and refunds.'],
     ['Responsible participation','Real accounts are subject to location verification, account review and spending limits. You can lower limits or self-exclude in Profile. Self-exclusion cannot be shortened through the application.'],
@@ -180,7 +180,7 @@ const content = {
     ['Availability and changes','The service may be interrupted for maintenance. Features and terms may change. When terms change, members will be asked to review and accept the current version before using the workspace.'],
     ['Questions and disputes','Use Help & support to report an account issue or question a market result. Include the market name and relevant evidence. Nothing in these terms removes rights that cannot lawfully be excluded.'],
   ]},
-  privacy: {title:'Privacy Notice',intro:'How PredictNG handles account and activity information.',sections:[
+  privacy: {title:'Privacy Notice',intro:'How Kawfee Odds handles account and activity information.',sections:[
     ['Information we use','We store your name, username, email, phone number, password hash, session records, predictions, wallet ledgers and community posts. Real-account registration also stores your legal name and date of birth. Payment references and amounts are stored for deposit verification. Support requests include the email and message you submit.'],
     ['Compliance records','We record account review references, verification decisions, authorized jurisdiction, spending limits, self-exclusion and related audit events. A trusted location service may process your IP address to verify eligibility.'],
     ['Why we use it','Account details and session cookies enable sign-in and account security. Prediction and ledger records operate the demo. Support information helps respond to requests. Password recovery uses an email delivery provider when configured.'],
@@ -203,7 +203,7 @@ function Information({page}) {
       ['Can I change a prediction?','Each market accepts one confirmed prediction per member. It cannot be changed.'],
     ].map(([q,a])=><details className="faq" key={q}><summary>{q}<ChevronDown size={17}/></summary><p>{a}</p></details>)}</section><SupportForm/></div></main>
   if(!doc) return <main id="main" className="simple-form-wrap"><h1>Page not found</h1><a href="/index.html">Return home</a></main>
-  return <main id="main" className="public-container info-layout"><div className="info-heading"><div className="public-kicker"><span/> PREDICTNG INFORMATION</div><h1>{doc.title}</h1><p>{doc.intro}</p></div>
+  return <main id="main" className="public-container info-layout"><div className="info-heading"><div className="public-kicker"><span/> KAWFEE ODDS INFORMATION</div><h1>{doc.title}</h1><p>{doc.intro}</p></div>
     <div className="info-columns"><aside className="info-nav" aria-label="Information pages">{[['/how-it-works.html','How it works'],...policies].map(([href,label])=><a key={href} href={href} aria-current={href==='/'+page+'.html'?'page':undefined}>{label}</a>)}</aside>
       <article className="info-body">{doc.sections.map(([title,body])=><section key={title}><h2>{title}</h2><p>{body}</p></section>)}
         {page==='privacy' && <p><a href="https://ndpc.gov.ng/" target="_blank" rel="noreferrer">Nigeria Data Protection Commission ↗</a></p>}
@@ -212,6 +212,6 @@ function Information({page}) {
 }
 export default function PublicApp() {
   const page=pageName()
-  useEffect(()=>{document.title=(page==='welcome'?'Prediction markets':page.replaceAll('-',' ').replace(/^./,c=>c.toUpperCase()))+' — PredictNG'},[page])
+  useEffect(()=>{document.title=(page==='welcome'?'Prediction markets':page.replaceAll('-',' ').replace(/^./,c=>c.toUpperCase()))+' — Kawfee Odds'},[page])
   return <div className="public-site"><Header page={page}/>{page==='welcome'?<Welcome/>:page==='login'||page==='signup'?<Auth mode={page}/>:page==='forgot-password'?<Reset/>:<Information page={page}/>}<Footer/></div>
 }
