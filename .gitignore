@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.local-pgdata/
+.local-pgdata-dev/
+.local-pgdata-live/
+.local-pgdata-recovery/
+.audit-pgdata/
+.audit-flow.mjs
+.env
+.env.*
+!.env.example
+*.log
+/.prediction-test-data/
+/IMG-20260601-WA0202.jpg
+/public/IMG-20260601-WA0202.jpg

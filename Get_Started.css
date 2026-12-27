@@ -1,0 +1,169 @@
+/* Core Reset and Web3 Dark Luxury Theme */
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+body {
+    background-color: #050505; /* Deep absolute black */
+    color: #ffffff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px;
+    /* Subtle radial gold glow in background */
+    background-image: radial-gradient(circle at 50% -20%, #2a220f 0%, #050505 60%);
+}
+
+/* Auth Card Layout */
+.auth-container {
+    background: #0d0d0d; /* Premium pure dark grey/black */
+    border: 1px solid #262112; /* Subtle dark gold border */
+    border-radius: 16px;
+    width: 100%;
+    max-width: 420px;
+    padding: 30px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8), 0 0 30px rgba(212, 175, 55, 0.03);
+    position: relative;
+}
+
+/* Centered Top Image Styling */
+.image-header {
+    display: flex;
+    justify-content: center;
+    align-items: top;
+    padding-top: 20px;
+    margin-bottom: 25px;
+}
+
+.profile-img {
+    width: 770px;
+    height: 250px;
+    border-radius: 50%;
+    border-top-left-radius: 20px;
+    border-top-right-radius: 0px;
+    border-bottom-left-radius: 0px;
+    border-bottom-right-radius: 20px;
+    border: 5px solid #d4af37; /* Metallic Gold border */
+    padding: 10px;
+    object-fit: contain;
+    object-position:  top;
+    background-color: #141414;
+    box-shadow: 0 0 15px rgba(238, 189, 28, 0.2);
+}
+
+/* Navigation Tabs */
+.tab-group {
+    display: flex;
+    margin-bottom: 25px;
+    border-bottom: 1px solid #262112;
+}
+
+.tab-btn {
+    flex: 1;
+    background: none;
+    border: none;
+    color: #7a7a7a;
+    padding: 12px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    letter-spacing: 0.5px;
+}
+
+.tab-btn.active {
+    color: #d4af37; /* Gold active text */
+    border-bottom: 2px solid #d4af37; /* Gold indicator line */
+    margin-bottom: -1px;
+}
+
+/* Form Visibility Settings */
+.auth-form {
+    display: none;
+}
+
+.auth-form.active {
+    display: block;
+}
+
+/* Input Fields Styling */
+.input-group {
+    margin-bottom: 20px;
+    display: flex;
+    flex-direction: column;
+}
+
+label {
+    font-size: 13px;
+    color: #a6a6a6;
+    margin-bottom: 8px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+input {
+    background-color: #141414;
+    border: 1px solid #262112;
+    color: #ffffff;
+    padding: 12px;
+    border-radius: 8px;
+    font-size: 15px;
+    outline: none;
+    transition: all 0.3s ease;
+
+    border-top-left-radius: 8px;
+    border-top-right-radius: 0px;
+    border-bottom-left-radius: 0px;
+    border-bottom-right-radius: 8px;
+}
+
+input:focus {
+    border-color: #d4af37;
+    box-shadow: 0 0 8px rgba(230, 188, 50, 0.15);
+}
+
+/* Highlighted Activation Key Field */
+.activation-box input {
+    border: 1px solid #d4af37; /* Solid gold outline to mark importance */
+    background-color: #1a160e; /* Subtle gold tint fill */
+}
+
+.activation-box input:focus {
+    box-shadow: 0 0 12px rgba(212, 175, 55, 0.3);
+}
+
+.help-text {
+    color: #b5942b;
+    font-size: 11px;
+    margin-top: 5px;
+}
+
+/* Premium Gold Form Action Button */
+.submit-btn {
+    width: 100%;
+    background: linear-gradient(135deg, #d4af37 0%, #aa8416 100%); /* Gold gradient texture */
+    color: #000000; /* Dark black text for maximum contrast on gold */
+    border: none;
+    padding: 14px;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: transform 0.1s ease, box-shadow 0.2s ease;
+    margin-top: 10px;
+}
+
+.submit-btn:hover {
+    box-shadow: 0 0 15px rgba(212, 175, 55, 0.4);
+}
+
+.submit-btn:active {
+    transform: scale(0.98);
+}

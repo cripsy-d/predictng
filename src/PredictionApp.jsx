@@ -1,0 +1,219 @@
+import React, { useEffect, useState } from 'react'
+import { Activity, ArrowDownLeft, ArrowRight, ArrowUpRight, BarChart3, Check, CheckCircle2, ChevronRight, CircleHelp, Clock3, Compass, FileText, LayoutDashboard, LogOut, Menu, MessageCircle, Plus, Search, ShieldCheck, Target, UserRound, Wallet, X } from 'lucide-react'
+import './prediction.css'
+
+const navigation = [
+  ['overview','Dashboard',LayoutDashboard], ['markets','Prediction markets',BarChart3],
+  ['portfolio','My predictions',Target], ['wallet','Naira wallet',Wallet],
+  ['community','Community',MessageCircle], ['profile','Profile',UserRound],
+  ['guide','How it works',CircleHelp],
+]
+const categories = ['All','Sports','Politics','Business','Technology','Weather','Other']
+const money = kobo => new Intl.NumberFormat('en-NG', { style:'currency', currency:'NGN', maximumFractionDigits: Number(kobo) % 100 ? 2 : 0 }).format(Number(kobo || 0) / 100)
+const date = value => new Intl.DateTimeFormat('en-NG', { day:'numeric', month:'short', year:'numeric' }).format(new Date(value))
+const isOpen = market => market.status === 'OPEN' && new Date(market.closes_at).getTime() > Date.now()
+function currentPage() {
+  const page = location.hash.replace(/^#\/?/, '')
+  return navigation.some(([id]) => id === page) ? page : 'overview'
+}
+async function api(path, options = {}) {
+  const response = await fetch(path, { credentials:'include', ...options, headers:{'Content-Type':'application/json', ...options.headers} })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.error || 'Something went wrong. Please try again.')
+  return data
+}
+const post = (path, body, key) => api(path, { method:'POST', body:JSON.stringify(body), headers: key ? {'X-Prediction-Admin-Key':key} : {} })
+
+export default function PredictionApp() {
+  const [page,setPage] = useState(currentPage)
+  const [user,setUser] = useState(null)
+  const [markets,setMarkets] = useState([])
+  const [wallet,setWallet] = useState(null)
+  const [canManage,setCanManage] = useState(false)
+  const [loading,setLoading] = useState(true)
+  const [error,setError] = useState('')
+  const [notice,setNotice] = useState('')
+  const [mobile,setMobile] = useState(false)
+  const [selected,setSelected] = useState(null)
+  const [choice,setChoice] = useState(null)
+  const [busy,setBusy] = useState(false)
+  const [category,setCategory] = useState('All')
+  const [search,setSearch] = useState('')
+  const [statusFilter,setStatusFilter] = useState('Open')
+  const publicPage = location.pathname.toLowerCase().endsWith('/web.html')
+  async function refresh() {
+    const [m,w] = await Promise.all([api('/api/predictions/markets'),api('/api/predictions/wallet')])
+    setMarkets(m.markets); setCanManage(m.canManage); setWallet(w)
+  }
+  useEffect(() => {
+    if (publicPage) { setLoading(false); return }
+    let active = true
+    async function load() {
+      try {
+        const me = await api('/api/auth/me')
+        if (!active) return
+        setUser(me.user)
+        await refresh()
+      } catch (err) {
+        if (active && /sign in|session/i.test(err.message)) location.replace('/auth.html?mode=signin&next=' + encodeURIComponent('/index.html' + location.hash))
+        else if (active) setError(err.message)
+      } finally { if (active) setLoading(false) }
+    }
+    load()
+    return () => { active = false }
+  }, [])
+  useEffect(() => {
+    const sync = () => setPage(currentPage())
+    window.addEventListener('hashchange',sync)
+    window.addEventListener('popstate',sync)
+    return () => { window.removeEventListener('hashchange',sync); window.removeEventListener('popstate',sync) }
+  }, [])
+  useEffect(() => { if (!notice) return; const timer = setTimeout(() => setNotice(''),4000); return () => clearTimeout(timer) }, [notice])
+  useEffect(() => {
+    const key = e => { if (e.key === 'Escape') { setSelected(null); setMobile(false) } }
+    window.addEventListener('keydown',key); return () => window.removeEventListener('keydown',key)
+  }, [])
+  function navigate(id) { setPage(id); location.hash = '/' + id; setMobile(false); window.scrollTo({top:0,behavior:'smooth'}) }
+  function openBet(m) { setSelected(m); setChoice(null); setError('') }
+  async function placeBet() {
+    if (!selected || choice === null || busy) return
+    setBusy(true); setError('')
+    try {
+      await post('/api/predictions/markets/' + selected.id + '/bets', {choice})
+      setSelected(null); await refresh(); setNotice('Prediction recorded using ₦1,000 demo credit.')
+    } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+  async function logout() {
+    try { await post('/api/auth/logout',{}); location.assign('/auth.html?mode=signin') } catch (err) { setNotice(err.message) }
+  }
+  async function saveProfile(values) {
+    const data = await api('/api/profile',{method:'PATCH',body:JSON.stringify(values)})
+    setUser(previous => ({...previous,...data.user})); setNotice('Profile saved.')
+  }
+  const openMarkets = markets.filter(isOpen)
+  const visible = markets.filter(m => (statusFilter === 'All' || (statusFilter === 'Open' ? isOpen(m) : !isOpen(m))) && (category === 'All' || m.category === category) && m.title.toLowerCase().includes(search.toLowerCase()))
+  if (publicPage) return <Landing />
+  if (loading) return <div className="app-loading" role="status">Loading your dashboard…</div>
+  return <div className="prediction-app">
+    {mobile && <button className="nav-overlay" aria-label="Close navigation" onClick={() => setMobile(false)}/>}
+    <aside className={'pred-sidebar ' + (mobile ? 'is-open' : '')}>
+      <button className="pred-brand" onClick={() => navigate('overview')}><span className="brand-symbol"><Activity size={23}/></span><span>Predict<span className="brand-accent">NG</span><small>Prediction platform</small></span></button>
+      <div className="nav-label">WORKSPACE</div>
+      <nav aria-label="Main navigation">{navigation.map(([id,label,Icon]) => <button key={id} className={page === id ? 'nav-selected' : ''} aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={19}/>{label}</button>)}</nav>
+      <div className="sidebar-account"><span className="avatar">{(user?.name || 'M').slice(0,1).toUpperCase()}</span><button onClick={() => navigate('profile')}><strong>{user?.name || 'Member'}</strong><small>Account settings</small></button><button aria-label="Sign out" onClick={logout}><LogOut size={17}/></button></div>
+    </aside>
+    <div className="pred-main">
+      <header className="pred-header"><button className="mobile-toggle" onClick={() => setMobile(true)} aria-label="Open navigation"><Menu size={22}/></button><span className="breadcrumb">Workspace <ChevronRight size={15}/> <strong>{navigation.find(([id]) => id === page)?.[1]}</strong></span><button className="balance-pill" onClick={() => navigate('wallet')}><Wallet size={17}/><span>{money(wallet?.balanceKobo)}</span><small>Demo</small></button></header>
+      <main className="pred-content">
+        <div className="demo-notice"><ShieldCheck size={16}/> Demo mode · Credits have no cash value.</div>
+        {error && <div className="error-banner" role="alert">{error}<button onClick={() => {setError(''); refresh().catch(e => setError(e.message))}}>Retry</button></div>}
+        {page === 'overview' && <>
+          <div className="pred-heading"><div><div className="eyebrow-pred">YOUR DASHBOARD</div><h1>Welcome{user?.name ? ', ' + user.name.split(' ')[0] : ' back'}.</h1><p>Explore outcomes, track your predictions, and manage your balance.</p></div></div>
+          <section className="pred-hero"><div><div className="hero-tag"><span/> PREDICTION MARKETS</div><h2>What do you think<br/>will happen?</h2><p>Choose True or False on an outcome. Each prediction uses ₦1,000 in demo credit.</p><button className="primary-pred" onClick={() => navigate('markets')}>Explore markets <ArrowRight size={17}/></button></div><div className="hero-photo" aria-hidden="true"/></section>
+          <div className="summary-grid">
+            <Summary icon={Wallet} label="Demo balance" value={money(wallet?.balanceKobo)} onClick={() => navigate('wallet')}/>
+            <Summary icon={Target} label="Your predictions" value={wallet?.bets.length || 0} onClick={() => navigate('portfolio')}/>
+            <Summary icon={BarChart3} label="Open markets" value={openMarkets.length} onClick={() => navigate('markets')}/>
+          </div>
+          <SectionTitle title="Open markets" action={() => navigate('markets')}/>
+          <div className="market-grid">{openMarkets.slice(0,3).map(m => <MarketCard key={m.id} market={m} onBet={openBet}/>)}</div>
+          {!openMarkets.length && <Empty text="No open markets right now."/>}
+        </>}
+        {page === 'markets' && <>
+          <PageTitle eyebrow="EXPLORE" title="Prediction markets" text="Choose an outcome and review its resolution criteria before predicting."/>
+          <div className="market-tools"><label className="search-box"><Search size={18}/><input placeholder="Search markets" value={search} onChange={e => setSearch(e.target.value)}/></label><select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} aria-label="Market status"><option>Open</option><option>Closed</option><option>All</option></select></div>
+          <div className="category-row">{categories.map(c => <button key={c} className={category === c ? 'active' : ''} onClick={() => setCategory(c)}>{c}</button>)}</div>
+          <div className="market-grid">{visible.map(m => <MarketCard key={m.id} market={m} onBet={openBet}/>)}</div>
+          {!visible.length && <Empty text="No markets match your filters."/>}
+          {canManage && <MarketAdmin markets={markets} onRefresh={refresh} onNotice={setNotice}/>}
+        </>}
+        {page === 'portfolio' && <>
+          <PageTitle eyebrow="YOUR ACTIVITY" title="My predictions" text="Track your choices and the result of each market."/>
+          <BetList bets={wallet?.bets || []}/>
+          {!wallet?.bets.length && <button className="primary-pred" onClick={() => navigate('markets')}>Explore markets <ArrowRight size={16}/></button>}
+        </>}
+        {page === 'wallet' && <>
+          <PageTitle eyebrow="ACCOUNT BALANCE" title="Naira wallet" text="Your demo balance and transaction history."/>
+          <div className="wallet-balance"><Wallet size={23}/><span>Available demo balance</span><strong>{money(wallet?.balanceKobo)}</strong><small>Demo credit cannot be deposited, withdrawn, or exchanged for cash.</small></div>
+          <SectionTitle title="Transaction history"/>
+          <div className="table-list">{wallet?.ledger.map(entry => <div className="list-row" key={entry.id}><span className="row-icon">{BigInt(entry.amount_kobo) < 0n ? <ArrowUpRight size={18}/> : <ArrowDownLeft size={18}/>}</span><span><strong>{({DEMO_CREDIT:'Demo credit',STAKE:'Prediction stake',PAYOUT:'Market payout',REFUND:'Stake refund'})[entry.kind]}</strong><small>{date(entry.created_at)}</small></span><b>{money(entry.amount_kobo)}</b></div>)}</div>
+        </>}
+        {page === 'profile' && <Profile user={user} onSave={saveProfile}/>}
+        {page === 'community' && <Community onNotice={setNotice}/>}
+        {page === 'guide' && <Guide onExplore={() => navigate('markets')}/>}
+      </main>
+    </div>
+    {selected && <div className="pred-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) setSelected(null) }}>
+      <section className="bet-dialog" role="dialog" aria-modal="true" aria-labelledby="bet-title">
+        <button className="dialog-close" onClick={() => setSelected(null)} disabled={busy} aria-label="Close"><X size={20}/></button>
+        <div className="eyebrow-pred">PLACE A PREDICTION</div><h2 id="bet-title">{selected.title}</h2><p>{selected.description}</p>
+        <div className="choice-row">{[true,false].map(v => <button key={String(v)} className={choice === v ? 'chosen ' + (v ? 'true-choice' : 'false-choice') : ''} onClick={() => setChoice(v)}>{v ? 'True' : 'False'}</button>)}</div>
+        <div className="stake-line"><span>Fixed stake</span><strong>₦1,000</strong></div>
+        <p className="fine-print">This uses demo credits. Winners share the market pool proportionally after resolution. Voided markets are refunded.</p>
+        {error && <p className="error-banner" role="alert">{error}</p>}
+        {Number(wallet?.balanceKobo || 0) < 100000 && <p role="alert">Your demo balance is below the ₦1,000 stake.</p>}
+        <button className="primary-pred full" disabled={choice === null || busy || Number(wallet?.balanceKobo || 0) < 100000} onClick={placeBet}>{busy ? 'Recording…' : 'Confirm ₦1,000 prediction'}</button>
+      </section>
+    </div>}
+    {notice && <div className="pred-toast" role="status"><CheckCircle2 size={17}/>{notice}</div>}
+  </div>
+}
+
+function PageTitle({eyebrow,title,text}) { return <div className="pred-heading"><div className="eyebrow-pred">{eyebrow}</div><h1>{title}</h1><p>{text}</p></div> }
+function SectionTitle({title,action}) { return <div className="pred-section-title"><h2>{title}</h2>{action && <button onClick={action}>View all <ArrowRight size={16}/></button>}</div> }
+function Summary({icon:Icon,label,value,onClick}) { return <button className="summary-card" onClick={onClick}><span className="summary-icon"><Icon size={20}/></span><ArrowUpRight className="summary-arrow" size={16}/><strong>{value}</strong><small>{label}</small></button> }
+function Empty({text}) { return <div className="pred-empty">{text}</div> }
+function MarketCard({market:m,onBet}) {
+  const total = Number(m.total_kobo), pct = total ? Math.round(Number(m.true_kobo) / total * 100) : null
+  const open = isOpen(m)
+  return <article className="market-card">
+    <div className="market-meta"><span>{m.category}</span><small><Clock3 size={13}/>{open ? 'Closes ' + date(m.closes_at) : m.status === 'OPEN' ? 'Awaiting result' : 'Resolved ' + m.status}</small></div>
+    <h3>{m.title}</h3><p className="market-description">{m.description}</p>
+    <div className="pool-line"><span>Pool</span><strong>{money(m.total_kobo)}</strong></div>
+    <div className="pool-bar"><span style={{width:(pct ?? 50) + '%'}}/></div>
+    <div className="pool-caption"><span>{pct === null ? 'No predictions yet' : 'True ' + pct + '%'} </span><span>{m.participants} participants</span></div>
+    {m.my_choice !== null && m.my_choice !== undefined ? <div className="already-bet"><Check size={15}/> Your prediction · {m.my_choice ? 'True' : 'False'}</div> : <button className="outline-pred" disabled={!open} onClick={() => onBet(m)}>{open ? 'Make a prediction' : 'Market closed'} <ArrowRight size={15}/></button>}
+  </article>
+}
+function BetList({bets}) {
+  if (!bets.length) return <Empty text="You have no predictions yet."/>
+  return <div className="table-list">{bets.map(b => <div className="list-row" key={b.id}><span className="row-icon"><Target size={18}/></span><span><strong>{b.title}</strong><small>{b.choice ? 'True' : 'False'} · {date(b.created_at)} · {b.status === 'OPEN' ? 'Pending' : b.status}</small>{b.status !== 'OPEN' && <small>Returned {money(b.payout_kobo)}</small>}</span><b>{money(b.stake_kobo)}</b></div>)}</div>
+}
+function Profile({user,onSave}) {
+  const [name,setName] = useState(user?.name || ''), [username,setUsername] = useState(user?.username || ''), [message,setMessage] = useState('')
+  async function submit(e) { e.preventDefault(); try { await onSave({name,username}); setMessage('') } catch (err) { setMessage(err.message) } }
+  return <><PageTitle eyebrow="ACCOUNT" title="Your profile" text="Manage your member details."/><form className="settings-form" onSubmit={submit}>
+    <label>Display name<input required minLength={2} maxLength={80} value={name} onChange={e => setName(e.target.value)}/></label>
+    <label>Username<input required pattern="[a-z0-9_]{3,24}" value={username} onChange={e => setUsername(e.target.value.toLowerCase())}/></label>
+    <label>Email address<input readOnly value={user?.email || ''}/></label>
+    {message && <p role="alert">{message}</p>}<button className="primary-pred">Save changes <Check size={16}/></button>
+  </form></>
+}
+function Guide({onExplore}) { return <><PageTitle eyebrow="HELP CENTRE" title="How it works" text="A guide to prediction markets and demo credits."/><div className="guide-visual"><span>Prediction guide</span></div><div className="guide-grid">{[
+  ['01','Choose a market','Read the question, closing time, and resolution criteria.'],
+  ['02','Pick True or False','Each prediction stakes exactly ₦1,000 in demo credit. You can predict once per market.'],
+  ['03','Track the result','After closing, an administrator resolves the outcome using the stated criteria. Winners share the pool. A void market refunds stakes.'],
+  ['04','Review your history','Find your predictions and wallet transactions in the workspace. Demo credit has no cash value.'],
+].map(([n,t,d]) => <article className="guide-card" key={n}><span>{n}</span><h3>{t}</h3><p>{d}</p></article>)}</div><button className="primary-pred" onClick={onExplore}>Explore markets <ArrowRight size={16}/></button></> }
+function Community({onNotice}) {
+  const [posts,setPosts] = useState([]), [draft,setDraft] = useState(''), [error,setError] = useState('')
+  useEffect(() => { api('/api/feed').then(d => setPosts(d.posts)).catch(e => setError(e.message)) }, [])
+  async function submit(e) { e.preventDefault(); try { const d = await post('/api/feed',{body:draft}); setPosts(p => [d.post,...p]); setDraft(''); onNotice('Update published.') } catch (err) { setError(err.message) } }
+  return <><PageTitle eyebrow="DISCUSSION" title="Community" text="Discuss the outcomes and evidence behind predictions."/>
+    <form className="settings-form" onSubmit={submit}><label>Share an update<textarea maxLength={500} value={draft} onChange={e => setDraft(e.target.value)} required/></label><button className="primary-pred" disabled={!draft.trim()}><Plus size={16}/> Publish</button></form>
+    {error && <p role="alert">{error}</p>}<SectionTitle title="Recent updates"/>{posts.map(p => <article className="community-post" key={p.id}><strong>{p.author_name || 'Member'}</strong><small>{date(p.created_at)}</small><p>{p.body}</p></article>)}{!posts.length && <Empty text="No updates yet."/>}</>
+}
+function MarketAdmin({markets,onRefresh,onNotice}) {
+  const [adminKey,setAdminKey] = useState('')
+  const [title,setTitle] = useState(''), [description,setDescription] = useState(''), [category,setCategory] = useState('Other'), [closes,setCloses] = useState(''), [marketId,setMarketId] = useState(''), [outcome,setOutcome] = useState('TRUE'), [error,setError] = useState('')
+  async function create(e) { e.preventDefault(); try { await post('/api/predictions/markets',{title,description,category,closesAt:new Date(closes).toISOString()},adminKey); setTitle('');setDescription('');setCloses('');setError('');await onRefresh();onNotice('Market created.') } catch (err) { setError(err.message) } }
+  async function resolve(e) { e.preventDefault(); if (!window.confirm('Confirm final market resolution? This distributes demo credits.')) return; try { await post('/api/predictions/markets/' + marketId + '/resolve',{outcome},adminKey);setError('');await onRefresh();onNotice('Market resolved.') } catch (err) { setError(err.message) } }
+  return <details className="admin-panel"><summary>Market management</summary><label className="admin-key">Administrator key<input type="password" autoComplete="off" value={adminKey} onChange={e=>setAdminKey(e.target.value)}/></label><form className="settings-form" onSubmit={create}>
+    <label>Question<input value={title} onChange={e=>setTitle(e.target.value)} minLength={8} maxLength={180} required/></label>
+    <label>Resolution criteria<textarea value={description} onChange={e=>setDescription(e.target.value)} minLength={20} maxLength={1500} required/></label>
+    <label>Category<select value={category} onChange={e=>setCategory(e.target.value)}>{categories.slice(1).map(c=><option key={c}>{c}</option>)}</select></label>
+    <label>Closing time<input type="datetime-local" value={closes} onChange={e=>setCloses(e.target.value)} required/></label><button className="primary-pred">Create market</button>
+  </form><form className="settings-form" onSubmit={resolve}><label>Closed market<select value={marketId} onChange={e=>setMarketId(e.target.value)} required><option value="">Select market</option>{markets.filter(m=>m.status==='OPEN' && !isOpen(m)).map(m=><option key={m.id} value={m.id}>{m.title}</option>)}</select></label>
+    <label>Outcome<select value={outcome} onChange={e=>setOutcome(e.target.value)}><option>TRUE</option><option>FALSE</option><option>VOID</option></select></label><button className="primary-pred" disabled={!marketId}>Resolve market</button></form>{error && <p role="alert">{error}</p>}</details>
+}
+function Landing() { return <div className="landing"><header><div className="pred-brand"><span className="brand-symbol"><Activity size={23}/></span><span>Predict<span className="brand-accent">NG</span></span></div><a className="outline-pred" href="/auth.html?mode=signin">Sign in</a></header><main><div className="landing-copy"><div className="eyebrow-pred">PREDICTION MARKETS</div><h1>Predict the outcome.</h1><p>Explore questions, choose True or False, and track your predictions with a fixed ₦1,000 demo stake.</p><div className="landing-actions"><a className="primary-pred" href="/auth.html?mode=signup">Create account <ArrowRight size={17}/></a><a className="outline-pred" href="/auth.html?mode=signin">Sign in</a></div><small>Demo credits have no cash value.</small></div><div className="landing-photo"/></main></div> }
