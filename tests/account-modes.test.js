@@ -26,6 +26,13 @@ test('demo and verified real balances remain separate', async () => {
     process.env.PAYSTACK_BETTING_APPROVED = 'true'
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_example'
     process.env.NODE_ENV = 'test'
+    process.env.COMPLIANCE_GATEWAY_SECRET = 'test-gateway-secret-at-least-32-characters'
+    process.env.APP_ORIGIN = 'http://localhost'
+    await query(`INSERT INTO compliance_authorizations
+      (singleton,paystack_reference,license_reference,operations_reference,jurisdictions,valid_until,recorded_by)
+      VALUES (true,'PS-test','LIC-test','OPS-test',ARRAY['NG-FC'],now()+interval '1 year','test-admin')`)
+    const location = Buffer.from(JSON.stringify({ip:'127.0.0.1',aud:'http://localhost',jurisdiction:'NG-FC',exp:Math.floor(Date.now()/1000)+60})).toString('base64url')
+    const locationHeader = location + '.' + crypto.createHmac('sha256',process.env.COMPLIANCE_GATEWAY_SECRET).update(location).digest('hex')
     const payments = new Map()
     globalThis.fetch = async (url, options) => {
       if (!String(url).startsWith('https://api.paystack.co/')) return originalFetch(url, options)
@@ -49,7 +56,7 @@ test('demo and verified real balances remain separate', async () => {
     await new Promise(resolve=>server.once('listening',resolve))
     const base = 'http://127.0.0.1:' + server.address().port
     async function call(path, method='GET', body, mode='DEMO') {
-      const response = await originalFetch(base+path,{method,headers:{'Content-Type':'application/json','X-Account-Mode':mode},body:body===undefined?undefined:JSON.stringify(body)})
+      const response = await originalFetch(base+path,{method,headers:{'Content-Type':'application/json','X-Account-Mode':mode,'X-Verified-Location':locationHeader},body:body===undefined?undefined:JSON.stringify(body)})
       return {code:response.status, data:await response.json()}
     }
     const demo = await call('/predictions/wallet')
@@ -57,7 +64,12 @@ test('demo and verified real balances remain separate', async () => {
     assert.equal((await call('/accounts/register','POST',{legalName:'Test Person',dateOfBirth:'2015-01-01',adultAndEligible:true})).code,400)
     assert.equal((await call('/predictions/wallet','GET',undefined,'REAL')).code,403)
     assert.equal((await call('/accounts/register','POST',{legalName:'Test Person',dateOfBirth:'1990-01-01',adultAndEligible:true})).code,201)
-    await query("UPDATE real_accounts SET status='APPROVED' WHERE user_address='test-user'")
+    const decision = {status:'APPROVED',reference:'KYC-test',jurisdiction:'NG-FC',
+      expiresAt:new Date(Date.now()+86400000).toISOString(),checks:{identity:true,age:true,eligibility:true,aml:true}}
+    assert.equal((await call('/accounts/review/test-user','PATCH',{...decision,checks:{...decision.checks,aml:false}})).code,400)
+    assert.equal((await call('/accounts/review/test-user','PATCH',decision)).code,200)
+    const unsigned = await originalFetch(base+'/accounts/deposits',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amountNaira:1000})})
+    assert.equal(unsigned.status,403)
     assert.equal((await call('/predictions/wallet','GET',undefined,'REAL')).data.balanceKobo,'0')
     const market = (await query("INSERT INTO prediction_markets (title,description,category,closes_at,real_enabled) VALUES ('Test market','Resolution criteria','Other',now()+interval '1 day',true) RETURNING id")).rows[0].id
     assert.equal((await call('/predictions/markets/'+market+'/bets','POST',{choice:true},'REAL')).code,409)
@@ -80,10 +92,25 @@ test('demo and verified real balances remain separate', async () => {
     assert.equal((await call('/predictions/markets/'+market+'/bets','POST',{choice:false})).code,201)
     assert.equal((await call('/predictions/wallet')).data.balanceKobo,'900000')
     assert.equal((await query("SELECT count(*)::int AS n FROM prediction_ledger WHERE kind='DEPOSIT'")).rows[0].n,1)
+    assert.equal((await call('/accounts/controls','POST',{depositNaira:1000,stakeNaira:1000})).code,200)
+    assert.equal((await call('/accounts/controls','POST',{depositNaira:2000,stakeNaira:1000})).code,409)
+    assert.equal((await call('/accounts/deposits','POST',{amountNaira:1000})).code,403)
+    assert.equal((await call('/accounts/exclude','POST',{period:'7D'})).code,200)
+    const excludedDeposit = await call('/accounts/deposits','POST',{amountNaira:1000})
+    assert.equal(excludedDeposit.code,403)
+    assert.match(excludedDeposit.data.error,/self-excluded/)
+    const secondMarket = (await query("INSERT INTO prediction_markets (title,description,category,closes_at,real_enabled) VALUES ('Second market','Resolution criteria','Other',now()+interval '1 day',true) RETURNING id")).rows[0].id
+    assert.match((await call('/predictions/markets/'+secondMarket+'/bets','POST',{choice:true},'REAL')).data.error,/self-excluded/)
+    assert.equal((await call('/accounts/exclude','POST',{period:'PERMANENT'})).code,200)
+    assert.equal((await call('/accounts/exclude','POST',{period:'24H'})).code,200)
+    assert.equal((await query("SELECT excluded_permanently FROM real_accounts WHERE user_address='test-user'")).rows[0].excluded_permanently,true)
     const demoMarkets = (await call('/predictions/markets')).data.markets
     const realMarkets = (await call('/predictions/markets','GET',undefined,'REAL')).data.markets
     assert.ok(demoMarkets.length > realMarkets.length)
     assert.equal(realMarkets.find(m=>m.id===market).total_kobo,'100000')
+    await query('DELETE FROM compliance_authorizations')
+    assert.equal((await call('/predictions/wallet','GET',undefined,'REAL')).code,200)
+    assert.equal((await call('/predictions/markets/'+secondMarket+'/bets','POST',{choice:true},'REAL')).code,503)
     await query("UPDATE prediction_markets SET closes_at=now()-interval '1 day' WHERE id=$1",[market])
     assert.equal((await call('/predictions/markets/'+market+'/resolve','POST',{outcome:'TRUE'})).code,403)
     // Settlement requires an administrator, which this test session is not.

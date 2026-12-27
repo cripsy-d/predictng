@@ -1,7 +1,7 @@
 import express from 'express'
 import crypto from 'node:crypto'
 import { z } from 'zod'
-import { realMoneyAvailable } from './accounts.js'
+import { programAuthorization, realAccess, lockRealAccount, complianceEvent } from './compliance.js'
 
 const STAKE = 100000n
 const DEMO_CREDIT = 1000000n
@@ -41,9 +41,13 @@ export function predictionRouter({ pool, requireSession, requireSameOrigin, requ
     if (!['DEMO','REAL'].includes(mode)) return res.status(400).json({ error: 'Invalid account mode.' })
     req.accountMode = mode
     if (mode === 'REAL') {
-      if (!realMoneyAvailable()) return res.status(503).json({ error: 'Real money is not enabled.' })
       const account = await pool.query('SELECT status FROM real_accounts WHERE user_address = $1', [req.address])
-      if (account.rows[0]?.status !== 'APPROVED') return res.status(403).json({ error: 'Real account verification is required.' })
+      if (!account.rowCount) return res.status(403).json({ error: 'Real account registration is required.' })
+      // Keep wallet history accessible when trading is paused or authorization expires.
+      if (req.method !== 'GET') {
+        if (!await programAuthorization(pool)) return res.status(503).json({ error: 'Real money is not authorized.' })
+        if (account.rows[0].status !== 'APPROVED') return res.status(403).json({ error: 'Real account verification is required.' })
+      }
     }
     next()
   })
@@ -75,6 +79,14 @@ export function predictionRouter({ pool, requireSession, requireSameOrigin, requ
     const body = z.object({ choice: z.boolean() }).strict().safeParse(req.body)
     if (!id.success || !body.success) return res.status(400).json({ error: 'Choose True or False for a valid market.' })
     const result = await transaction(async client => {
+      if (req.accountMode === 'REAL') {
+        const account = await lockRealAccount(client, req.address)
+        const error = await realAccess(client, req, account)
+        if (error) return { error }
+        const used = await client.query(`SELECT COALESCE(sum(stake_kobo),0)::text AS total FROM prediction_bets
+          WHERE user_address=$1 AND account_mode='REAL' AND created_at > now()-interval '24 hours'`, [req.address])
+        if (BigInt(used.rows[0].total) + STAKE > BigInt(account.stake_limit_kobo)) return { error: 'Your rolling 24-hour stake limit would be exceeded.' }
+      }
       const market = await client.query('SELECT status, real_enabled, closes_at > now() AS is_open FROM prediction_markets WHERE id = $1 FOR UPDATE', [id.data])
       if (!market.rowCount || market.rows[0].status !== 'OPEN' || !market.rows[0].is_open ||
           (req.accountMode === 'REAL' && !market.rows[0].real_enabled)) return { error: 'This market is closed or unavailable.' }
@@ -85,6 +97,7 @@ export function predictionRouter({ pool, requireSession, requireSameOrigin, requ
       if (!debit.rowCount) return { error: 'Insufficient balance.' }
       const bet = await client.query('INSERT INTO prediction_bets (market_id, user_address, choice, stake_kobo, account_mode) VALUES ($1,$2,$3,$4,$5) RETURNING id', [id.data, req.address, body.data.choice, STAKE.toString(), req.accountMode])
       await client.query("INSERT INTO prediction_ledger (user_address, amount_kobo, kind, bet_id, account_mode) VALUES ($1,$2,'STAKE',$3,$4)", [req.address, (-STAKE).toString(), bet.rows[0].id, req.accountMode])
+      if (req.accountMode === 'REAL') await complianceEvent(client, req.address, req.userEmail, 'REAL_STAKE', { betId:bet.rows[0].id })
       return { betId: bet.rows[0].id, balanceKobo: debit.rows[0].balance_kobo.toString() }
     })
     res.status(result.error ? 409 : 201).json(result)

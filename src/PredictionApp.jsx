@@ -68,7 +68,7 @@ export default function PredictionApp() {
             const result = await post('/api/accounts/deposits/' + encodeURIComponent(reference) + '/confirm', {})
             history.replaceState(null, '', '/dashboard.html#/wallet')
             setNotice(result.status === 'CREDITED' ? 'Deposit confirmed.' : 'Payment is still pending.')
-            if (status.enabled && status.account?.status === 'APPROVED') {
+            if (status.account) {
               activeAccountMode = 'REAL'; setMode('REAL'); await refresh()
             }
           }
@@ -99,14 +99,14 @@ export default function PredictionApp() {
       const status = await api('/api/accounts/status')
       setAccount(status)
       activeAccountMode = next; setMode(next); setWallet(null); setMarkets([])
-      if (next === 'DEMO' || (status.enabled && status.account?.status === 'APPROVED')) await refresh()
+      if (next === 'DEMO' || status.account) await refresh()
       navigate('overview')
     } catch (err) { setError(err.message) } finally { setSwitching(false) }
   }
   async function refreshAccount() {
     const status = await api('/api/accounts/status')
     setAccount(status)
-    if (activeAccountMode === 'REAL' && status.enabled && status.account?.status === 'APPROVED') await refresh()
+    if (activeAccountMode === 'REAL' && status.account) await refresh()
   }
   function navigate(id) { setPage(id); location.hash = '/' + id; setMobile(false); window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}) }
   function openBet(m) { setSelected(m); setChoice(null); setError('') }
@@ -126,6 +126,9 @@ export default function PredictionApp() {
     setUser(previous => ({...previous,...data.user})); setNotice('Profile saved.')
   }
   const openMarkets = markets.filter(isOpen)
+  const canTransact = mode === 'DEMO' || Boolean(account?.enabled && account.locationAllowed &&
+    account.account?.status === 'APPROVED' && new Date(account.account.verification_expires_at) > new Date() &&
+    !account.account.excluded_permanently && !(new Date(account.account.excluded_until || 0) > new Date()))
   const visible = markets.filter(m => (statusFilter === 'All' || (statusFilter === 'Open' ? isOpen(m) : !isOpen(m))) && (category === 'All' || m.category === category) && m.title.toLowerCase().includes(search.toLowerCase()))
   if (loading) return <div className="app-loading" role="status">Loading your dashboard…</div>
   if (user && !user.termsAccepted) return <div className="consent-screen"><section className="bet-dialog">
@@ -136,6 +139,7 @@ export default function PredictionApp() {
       try { await post('/api/auth/accept-terms',{accepted:true,version:TERMS_VERSION}); setUser(u=>({...u,termsAccepted:true})); await refresh(); setAccount(await api('/api/accounts/status')) }
       catch (err) { setError(err.message) } finally { setBusy(false) }
     }}>Accept terms and continue</button>
+    <button className="outline-pred full" onClick={async()=>{try { await post('/api/accounts/exclude',{period:'24H'}); setError('Your real account is excluded for at least 24 hours.') } catch(err) { setError(err.message) } }}>Pause real-money activity for 24 hours</button>
     <button className="outline-pred full" onClick={logout}>Sign out</button>
     {error && <p role="alert">{error}</p>}
   </section></div>
@@ -152,9 +156,13 @@ export default function PredictionApp() {
       <header className="pred-header"><button className="mobile-toggle" onClick={() => setMobile(true)} aria-label="Open navigation"><Menu size={22}/></button><span className="breadcrumb">Workspace <ChevronRight size={15}/> <strong>{navigation.find(([id]) => id === page)?.[1]}</strong></span><div className="mode-switch" aria-label="Account mode">{['DEMO','REAL'].map(m => <button key={m} disabled={switching || busy} aria-pressed={mode === m} className={mode === m ? 'active' : ''} onClick={() => switchMode(m)}>{m === 'DEMO' ? 'Demo' : 'Real money'}</button>)}</div><button className="balance-pill" onClick={() => navigate('wallet')}><Wallet size={17}/><span>{money(wallet?.balanceKobo)}</span><small>{mode === 'DEMO' ? 'Demo' : 'Real'}</small></button></header>
       <main className="pred-content">
         <div className="demo-notice"><ShieldCheck size={16}/> {mode === 'DEMO' ? 'Demo mode · Credits have no cash value.' : 'Real money mode · Stakes use your verified cash balance.'}</div>
+        {mode === 'REAL' && account?.enabled && !account.locationAllowed && <div className="error-banner">A verified location in an authorized jurisdiction is required for deposits and predictions.</div>}
+        {mode === 'REAL' && !canTransact && <div className="error-banner">Real-money activity is unavailable. Your wallet history remains accessible.</div>}
+        {mode === 'REAL' && (account?.account?.excluded_permanently || new Date(account?.account?.excluded_until || 0) > new Date()) && <div className="error-banner">Your real account is self-excluded.</div>}
         {error && <div className="error-banner" role="alert">{error}<button onClick={() => {setError(''); refresh().catch(e => setError(e.message))}}>Retry</button></div>}
-        {mode === 'REAL' && !(account?.enabled && account?.account?.status === 'APPROVED') ? <RealAccount account={account} onRefresh={refreshAccount}/> : <div className="page-transition" key={page + mode}>
+        {mode === 'REAL' && !account?.account ? <RealAccount account={account} onRefresh={refreshAccount}/> : <div className="page-transition" key={page + mode}>
         {page === 'overview' && <>
+          {mode === 'REAL' && account?.account?.status !== 'APPROVED' && <RealAccount account={account} onRefresh={refreshAccount}/>}
           <div className="pred-heading"><div><div className="eyebrow-pred">YOUR DASHBOARD</div><h1>Welcome{user?.name ? ', ' + user.name.split(' ')[0] : ' back'}.</h1><p>Explore outcomes, track your predictions, and manage your balance.</p></div></div>
           <section className="pred-hero"><div><div className="hero-tag"><span/> PREDICTION MARKETS</div><h2>What do you think<br/>will happen?</h2><p>Choose True or False on an outcome. Each prediction uses ₦1,000 from your selected wallet.</p><button className="primary-pred" onClick={() => navigate('markets')}>Explore markets <ArrowRight size={17}/></button></div><div className="hero-photo" aria-hidden="true"/></section>
           <div className="summary-grid">
@@ -163,14 +171,14 @@ export default function PredictionApp() {
             <Summary icon={BarChart3} label="Open markets" value={openMarkets.length} onClick={() => navigate('markets')}/>
           </div>
           <SectionTitle title="Open markets" action={() => navigate('markets')}/>
-          <div className="market-grid">{openMarkets.slice(0,3).map(m => <MarketCard key={m.id} market={m} onBet={openBet}/>)}</div>
+          <div className="market-grid">{openMarkets.slice(0,3).map(m => <MarketCard key={m.id} market={m} onBet={openBet} disabled={!canTransact}/>)}</div>
           {!openMarkets.length && <Empty text="No open markets right now."/>}
         </>}
         {page === 'markets' && <>
           <PageTitle eyebrow="EXPLORE" title="Prediction markets" text="Choose an outcome and review its resolution criteria before predicting."/>
           <div className="market-tools"><label className="search-box"><Search size={18}/><input placeholder="Search markets" value={search} onChange={e => setSearch(e.target.value)}/></label><select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} aria-label="Market status"><option>Open</option><option>Closed</option><option>All</option></select></div>
           <div className="category-row">{categories.map(c => <button key={c} className={category === c ? 'active' : ''} onClick={() => setCategory(c)}>{c}</button>)}</div>
-          <div className="market-grid">{visible.map(m => <MarketCard key={m.id} market={m} onBet={openBet}/>)}</div>
+          <div className="market-grid">{visible.map(m => <MarketCard key={m.id} market={m} onBet={openBet} disabled={!canTransact}/>)}</div>
           {!visible.length && <Empty text="No markets match your filters."/>}
           {canManage && <MarketAdmin markets={markets} onRefresh={refresh} onNotice={setNotice}/>}
         </>}
@@ -182,11 +190,11 @@ export default function PredictionApp() {
         {page === 'wallet' && <>
           <PageTitle eyebrow="ACCOUNT BALANCE" title="Naira wallet" text={mode === 'DEMO' ? 'Your demo balance and transaction history.' : 'Your real-money balance and verified deposits.'}/>
           <div className="wallet-balance"><Wallet size={23}/><span>{mode === 'DEMO' ? 'Available demo balance' : 'Available cash balance'}</span><strong>{money(wallet?.balanceKobo)}</strong><small>{mode === 'DEMO' ? 'Demo credit has no cash value and cannot be transferred.' : 'Only confirmed deposits are credited here.'}</small></div>
-          {mode === 'REAL' && <DepositPanel onRefresh={refresh}/>}
+          {mode === 'REAL' && <DepositPanel onRefresh={refresh} disabled={!canTransact}/>}
           <SectionTitle title="Transaction history"/>
           <div className="table-list">{wallet?.ledger.map(entry => <div className="list-row" key={entry.id}><span className="row-icon">{BigInt(entry.amount_kobo) < 0n ? <ArrowUpRight size={18}/> : <ArrowDownLeft size={18}/>}</span><span><strong>{({DEMO_CREDIT:'Demo credit',DEPOSIT:'Verified deposit',STAKE:'Prediction stake',PAYOUT:'Market payout',REFUND:'Stake refund'})[entry.kind]}</strong><small>{date(entry.created_at)}</small></span><b>{money(entry.amount_kobo)}</b></div>)}</div>
         </>}
-        {page === 'profile' && <Profile user={user} onSave={saveProfile}/>}
+        {page === 'profile' && <><Profile user={user} onSave={saveProfile}/><ResponsibleControls account={account?.account} onRefresh={refreshAccount}/></>}
         {page === 'community' && <Community onNotice={setNotice}/>}
         {page === 'guide' && <Guide onExplore={() => navigate('markets')}/>}
         </div>}
@@ -224,7 +232,7 @@ function RealAccount({account,onRefresh}) {
   return <section className="page-transition">
     <PageTitle eyebrow="REAL MONEY ACCOUNT" title="Set up your real account" text="Your cash wallet is separate from your demo wallet."/>
     {!account?.enabled && <div className="error-banner">Real-money payments are currently unavailable. You can continue using demo mode.</div>}
-    {account?.account ? <div className="settings-form"><h2>{account.account.status === 'PENDING' ? 'Verification pending' : account.account.status === 'REJECTED' ? 'Verification declined' : 'Account approved'}</h2>
+    {account?.account ? <div className="settings-form"><h2>{({PENDING:'Verification pending',REJECTED:'Verification declined',SUSPENDED:'Account suspended',APPROVED:'Account approved'})[account.account.status]}</h2>
       <p>Contact support if you need help with your account review.</p>
       <button className="outline-pred" onClick={async()=>{try { await onRefresh() } catch(err){setError(err.message)} }}>Refresh status</button>
       <a className="workspace-help" href="/help.html">Contact support <ArrowUpRight size={15}/></a></div>
@@ -235,10 +243,40 @@ function RealAccount({account,onRefresh}) {
         <p>Registration requires an independent identity and eligibility review before deposits or predictions are available.</p>
         <button className="primary-pred" disabled={busy}>{busy ? 'Submitting…' : 'Register real account'}</button>
       </form>}
+    {account?.account && <ResponsibleControls account={account.account} onRefresh={onRefresh}/>}
     {error && <p role="alert" className="error-banner">{error}</p>}
   </section>
 }
-function DepositPanel({onRefresh}) {
+function ResponsibleControls({account,onRefresh}) {
+  const [deposit,setDeposit] = useState(''), [stake,setStake] = useState(''), [period,setPeriod] = useState('24H')
+  const [message,setMessage] = useState(''), [busy,setBusy] = useState(false)
+  useEffect(()=>{setDeposit(String(Number(account?.deposit_limit_kobo || 1000000)/100));setStake(String(Number(account?.stake_limit_kobo || 500000)/100))},[account])
+  if (!account) return null
+  async function save(e) {
+    e.preventDefault(); setBusy(true); setMessage('')
+    try { await post('/api/accounts/controls',{depositNaira:Number(deposit),stakeNaira:Number(stake)}); await onRefresh(); setMessage('Limits saved.') }
+    catch(err) { setMessage(err.message) } finally { setBusy(false) }
+  }
+  async function exclude() {
+    if (!window.confirm('Confirm self-exclusion for the selected period? It cannot be shortened.')) return
+    setBusy(true); setMessage('')
+    try { await post('/api/accounts/exclude',{period}); await onRefresh(); setMessage('Self-exclusion recorded.') }
+    catch(err) { setMessage(err.message) } finally { setBusy(false) }
+  }
+  return <section className="settings-form"><h2>Responsible play controls</h2>
+    <p>Limits apply over a rolling 24 hours. Limits can only be lowered here.</p>
+    {account.excluded_permanently ? <p>Permanently self-excluded.</p> : account.excluded_until && new Date(account.excluded_until)>new Date() ? <p>Excluded until {new Date(account.excluded_until).toLocaleString()}.</p> : null}
+    <form onSubmit={save} className="control-fields">
+      <label>Deposit limit (₦)<input type="number" min="1" max={Number(account.deposit_limit_kobo)/100} required value={deposit} onChange={e=>setDeposit(e.target.value)}/></label>
+      <label>Stake limit (₦)<input type="number" min="1" max={Number(account.stake_limit_kobo)/100} required value={stake} onChange={e=>setStake(e.target.value)}/></label>
+      <button className="primary-pred" disabled={busy}>Save limits</button>
+    </form>
+    <label>Self-exclusion period<select value={period} onChange={e=>setPeriod(e.target.value)}><option value="24H">24 hours</option><option value="7D">7 days</option><option value="30D">30 days</option><option value="PERMANENT">Permanent</option></select></label>
+    <button className="outline-pred" disabled={busy || account.excluded_permanently} onClick={exclude}>Self-exclude</button>
+    {message && <p role="status">{message}</p>}
+  </section>
+}
+function DepositPanel({onRefresh,disabled}) {
   const [amount,setAmount] = useState(''), [busy,setBusy] = useState(false), [error,setError] = useState('')
   const [deposits,setDeposits] = useState([])
   async function load() { const data = await api('/api/accounts/deposits'); setDeposits(data.deposits) }
@@ -256,12 +294,12 @@ function DepositPanel({onRefresh}) {
   return <section className="deposit-panel"><form className="settings-form" onSubmit={deposit}>
     <h2>Deposit money</h2><label>Amount in naira<input type="number" required min="1000" max="1000000" step="1" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="1000"/></label>
     <p>Complete checkout securely. Your balance updates after the payment is verified.</p>
-    <button className="primary-pred" disabled={busy}>{busy ? 'Please wait…' : 'Continue to payment'}</button>
+    <button className="primary-pred" disabled={busy || disabled}>{busy ? 'Please wait…' : 'Continue to payment'}</button>
   </form>
   {deposits.filter(d=>d.status==='PENDING').map(d=><div className="list-row" key={d.reference}><span>{money(d.amount_kobo)} · Pending</span><button className="outline-pred" disabled={busy} onClick={()=>verify(d.reference)}>Check payment</button></div>)}
   {error && <p role="alert" className="error-banner">{error}</p>}</section>
 }
-function MarketCard({market:m,onBet}) {
+function MarketCard({market:m,onBet,disabled}) {
   const total = Number(m.total_kobo), pct = total ? Math.round(Number(m.true_kobo) / total * 100) : null
   const open = isOpen(m)
   return <article className="market-card">
@@ -270,7 +308,7 @@ function MarketCard({market:m,onBet}) {
     <div className="pool-line"><span>Pool</span><strong>{money(m.total_kobo)}</strong></div>
     <div className="pool-bar"><span style={{width:(pct ?? 50) + '%'}}/></div>
     <div className="pool-caption"><span>{pct === null ? 'No predictions yet' : 'True ' + pct + '%'} </span><span>{m.participants} participants</span></div>
-    {m.my_choice !== null && m.my_choice !== undefined ? <div className="already-bet"><Check size={15}/> Your prediction · {m.my_choice ? 'True' : 'False'}</div> : <button className="outline-pred" disabled={!open} onClick={() => onBet(m)}>{open ? 'Make a prediction' : 'Market closed'} <ArrowRight size={15}/></button>}
+    {m.my_choice !== null && m.my_choice !== undefined ? <div className="already-bet"><Check size={15}/> Your prediction · {m.my_choice ? 'True' : 'False'}</div> : <button className="outline-pred" disabled={!open || disabled} onClick={() => onBet(m)}>{open ? 'Make a prediction' : 'Market closed'} <ArrowRight size={15}/></button>}
   </article>
 }
 function BetList({bets}) {
@@ -306,13 +344,26 @@ function MarketAdmin({markets,onRefresh,onNotice}) {
   const [title,setTitle] = useState(''), [description,setDescription] = useState(''), [category,setCategory] = useState('Other'), [closes,setCloses] = useState(''), [marketId,setMarketId] = useState(''), [outcome,setOutcome] = useState('TRUE'), [error,setError] = useState('')
   async function create(e) { e.preventDefault(); try { await post('/api/predictions/markets',{title,description,category,closesAt:new Date(closes).toISOString(),realEnabled},adminKey); setTitle('');setDescription('');setCloses('');setRealEnabled(false);setError('');await onRefresh();onNotice('Market created.') } catch (err) { setError(err.message) } }
   async function resolve(e) { e.preventDefault(); if (!window.confirm('Confirm final market resolution? This distributes payouts across both account modes.')) return; try { await post('/api/predictions/markets/' + marketId + '/resolve',{outcome},adminKey);setError('');await onRefresh();onNotice('Market resolved.') } catch (err) { setError(err.message) } }
-  return <details className="admin-panel"><summary>Market management</summary><label className="admin-key">Administrator key<input type="password" autoComplete="off" value={adminKey} onChange={e=>setAdminKey(e.target.value)}/></label><SupportInbox adminKey={adminKey}/><AccountReview adminKey={adminKey}/><form className="settings-form" onSubmit={create}>
+  return <details className="admin-panel"><summary>Market management</summary><label className="admin-key">Administrator key<input type="password" autoComplete="off" value={adminKey} onChange={e=>setAdminKey(e.target.value)}/></label><SupportInbox adminKey={adminKey}/><AccountReview adminKey={adminKey}/><ComplianceAudit adminKey={adminKey}/><form className="settings-form" onSubmit={create}>
     <label>Question<input value={title} onChange={e=>setTitle(e.target.value)} minLength={8} maxLength={180} required/></label>
     <label>Resolution criteria<textarea value={description} onChange={e=>setDescription(e.target.value)} minLength={20} maxLength={1500} required/></label>
     <label>Category<select value={category} onChange={e=>setCategory(e.target.value)}>{categories.slice(1).map(c=><option key={c}>{c}</option>)}</select></label>
     <label>Closing time<input type="datetime-local" value={closes} onChange={e=>setCloses(e.target.value)} required/></label><label className="eligibility-check"><input type="checkbox" checked={realEnabled} onChange={e=>setRealEnabled(e.target.checked)}/> Allow real-money entries after operational review</label><button className="primary-pred">Create market</button>
   </form><form className="settings-form" onSubmit={resolve}><label>Closed market<select value={marketId} onChange={e=>setMarketId(e.target.value)} required><option value="">Select market</option>{markets.filter(m=>m.status==='OPEN' && !isOpen(m)).map(m=><option key={m.id} value={m.id}>{m.title}</option>)}</select></label>
     <label>Outcome<select value={outcome} onChange={e=>setOutcome(e.target.value)}><option>TRUE</option><option>FALSE</option><option>VOID</option></select></label><button className="primary-pred" disabled={!marketId}>Resolve market</button></form>{error && <p role="alert">{error}</p>}</details>
+}
+function ComplianceAudit({adminKey}) {
+  const [events,setEvents]=useState(null), [error,setError]=useState('')
+  async function load() {
+    try { const data=await api('/api/accounts/audit',{headers:{'X-Prediction-Admin-Key':adminKey}}); setEvents(data.events); setError('') }
+    catch(err) { setError(err.message) }
+  }
+  return <details className="support-inbox"><summary>Compliance audit</summary>
+    <button className="outline-pred" disabled={!adminKey} onClick={load}>Load recent events</button>
+    {error && <p role="alert">{error}</p>}
+    {events?.map(e=><article className="community-post" key={e.id}><strong>{e.event}</strong><small>{date(e.created_at)} · {e.actor}</small>
+      <p>{e.user_address || 'Program'} · {JSON.stringify(e.details)}</p></article>)}
+  </details>
 }
 function AccountReview({adminKey}) {
   const [items,setItems] = useState(null), [error,setError] = useState('')
@@ -321,17 +372,41 @@ function AccountReview({adminKey}) {
     try { const data = await api('/api/accounts/review',{headers}); setItems(data.accounts); setError('') }
     catch(err) { setError(err.message) }
   }
-  async function review(address,status) {
-    if (!window.confirm('Confirm that you independently verified identity, age and eligibility before recording this decision?')) return
-    try { await api('/api/accounts/review/' + encodeURIComponent(address),{method:'PATCH',headers,body:JSON.stringify({status,verificationConfirmed:true})}); await load() }
+  async function review(address,decision) {
+    if (!window.confirm('Record this compliance decision?')) return
+    try { await api('/api/accounts/review/' + encodeURIComponent(address),{method:'PATCH',headers,body:JSON.stringify(decision)}); await load() }
     catch(err) { setError(err.message) }
   }
   return <section className="support-inbox"><button className="outline-pred" onClick={load}>Review real accounts</button>
     {error && <p role="alert">{error}</p>}
-    {items?.length === 0 && <p>No pending accounts.</p>}
-    {items?.map(a=><article className="community-post" key={a.user_address}><strong>{a.legal_name}</strong><p>{a.email} · DOB {String(a.date_of_birth).slice(0,10)}</p>
-      <button className="outline-pred" onClick={()=>review(a.user_address,'APPROVED')}>Approve after verification</button> <button className="outline-pred" onClick={()=>review(a.user_address,'REJECTED')}>Reject</button></article>)}
+    {items?.length === 0 && <p>No accounts to review.</p>}
+    {items?.map(a=><ReviewForm key={a.user_address} account={a} onReview={decision=>review(a.user_address,decision)}/>)}
   </section>
+}
+function ReviewForm({account,onReview}) {
+  const [reference,setReference]=useState(''), [jurisdiction,setJurisdiction]=useState(''), [expiry,setExpiry]=useState('')
+  const [checks,setChecks]=useState({identity:false,age:false,eligibility:false,aml:false})
+  const [error,setError]=useState('')
+  function decide(status) {
+    setError('')
+    if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{2,99}$/.test(reference)) return setError('Enter a valid external evidence reference.')
+    if (status === 'APPROVED') {
+      if (!expiry || !/^NG-[A-Z]{2}$/.test(jurisdiction) || !Object.values(checks).every(Boolean)) return setError('Complete the jurisdiction, expiry and all external checks.')
+      onReview({status,reference,jurisdiction,expiresAt:new Date(expiry+'T23:59:59Z').toISOString(),checks})
+    } else onReview({status,reference})
+  }
+  return <article className="community-post review-form"><strong>{account.legal_name} · {account.status}</strong>
+    <p>{account.email} · DOB {String(account.date_of_birth).slice(0,10)}</p>
+    <label>External review reference<input value={reference} onChange={e=>setReference(e.target.value)} placeholder="Evidence record ID"/></label>
+    <>
+      <label>Verified jurisdiction<input value={jurisdiction} onChange={e=>setJurisdiction(e.target.value.toUpperCase())} placeholder="NG-FC"/></label>
+      <label>Verification expiry<input type="date" value={expiry} onChange={e=>setExpiry(e.target.value)}/></label>
+      {Object.keys(checks).map(k=><label className="eligibility-check" key={k}><input type="checkbox" checked={checks[k]} onChange={e=>setChecks(c=>({...c,[k]:e.target.checked}))}/> {k.toUpperCase()} verified externally</label>)}
+      <button className="outline-pred" onClick={()=>decide('APPROVED')}>Approve</button>
+    </>
+    <button className="outline-pred" onClick={()=>decide(account.status==='PENDING'?'REJECTED':'SUSPENDED')}>{account.status==='PENDING'?'Reject':'Suspend'}</button>
+    {error && <p role="alert">{error}</p>}
+  </article>
 }
 function SupportInbox({adminKey}) {
   const [items,setItems]=useState(null),[error,setError]=useState('')

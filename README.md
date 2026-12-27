@@ -43,6 +43,32 @@ For sandbox testing, set REAL_MONEY_ENABLED=true, PAYSTACK_BETTING_APPROVED=true
 
 Paystack documents its [betting approval requirements](https://support.paystack.com/en/articles/2127042) and [payment verification](https://paystack.com/docs/payments/verify-payments/).
 
+## Compliance configuration
+
+Paystack approval and licensing must be obtained from the relevant organizations. Contact [Paystack](mailto:support@paystack.com) with the registered business details and requested betting use case. Check the applicable regulator for each operating jurisdiction. The [FCT Lottery Regulation Office](https://lro.abj.gov.ng/licensing-and-permit-categories/) lists prediction markets among its licensing categories. Requirements elsewhere may differ.
+
+After receiving actual approvals and completing operational controls, an authorized operator can record references in the database. Run migrations first. Replace every example value with verified records and the jurisdictions actually authorized.
+
+    npm run db:migrate
+    npm run compliance:configure -- --action=record --actor=OPERATOR-ID --paystack-reference=APPROVAL-ID --license-reference=LICENSE-ID --operations-reference=REVIEW-ID --jurisdictions=NG-FC --valid-until=2027-01-01T00:00:00Z
+    npm run compliance:status
+
+To revoke authorization immediately, run `npm run compliance:configure -- --action=revoke --actor=OPERATOR-ID`. Authorization expires automatically. The record is an operator attestation and does not contact Paystack or verify a licence.
+
+Keep REAL_MONEY_ENABLED and PAYSTACK_BETTING_APPROVED false until approval is obtained. Configure PAYSTACK_SECRET_KEY in the server secret manager. Development accepts test keys only. Production requires a live key and HTTPS APP_ORIGIN. Configure the Paystack webhook at /api/payments/paystack/webhook. Keep the previous provider configuration available for reconciliation when disabling new payments.
+
+### Location verification
+
+Deploy a trusted ingress that independently verifies the customer's location. Strip incoming X-Verified-Location headers and inject a new signed assertion on requests to the application. Restrict direct access to the application and configure TRUST_PROXY to match the actual trusted proxy hops. Share a random COMPLIANCE_GATEWAY_SECRET of at least 32 characters with the ingress using a secret manager.
+
+The header format is `base64url(JSON).hexHmac`. Sign the encoded payload with HMAC-SHA256 using the gateway secret. The JSON contains `ip` (the client IP as seen by Express), `aud` (the exact APP_ORIGIN origin), `jurisdiction` (an authorized Nigerian subdivision such as NG-FC), and `exp` (Unix seconds, at most 120 seconds ahead). Only sign independently verified locations. The application rejects missing, expired, mismatched or invalid assertions. This repository does not include a location verification service.
+
+### Account controls
+
+Administrators review identity, age, eligibility and AML checks externally, then record an evidence reference, jurisdiction and expiry under Market management. Reviews can suspend an account or renew an approval. Existing approvals from before migration 009 return to pending review. The compliance audit panel shows recent recorded decisions and transactions.
+
+Members can lower rolling 24-hour deposit and stake limits in Profile. Self-exclusion can last 24 hours, 7 days, 30 days or permanently. Exclusion cannot be shortened through the application. Pending deposit attempts count toward the limit for 24 hours, including failed checkout initialization. Payments already received are still reconciled after exclusion. Operators must handle refunds, withdrawals, chargebacks, ongoing AML monitoring and complaints through reviewed operational processes before accepting live funds. These processes are not fully implemented here.
+
 ## Deployment
 
 Run npm run db:migrate before starting the API against an existing database. Build with npm run build and start with npm start. Configure APP_ORIGIN to the exact public HTTPS origin, COOKIE_SECURE=true, a trusted PostgreSQL connection, and the deployment's proxy settings. Keep secrets in your deployment secret manager.
