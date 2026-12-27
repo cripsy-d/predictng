@@ -29,3 +29,10 @@
 .workspace-help{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:13px;margin:14px 12px}.workspace-help:hover{color:var(--accent)}
 .consent-screen{min-height:100vh;display:grid;place-items:center;padding:18px;background:#0b1714}.consent-screen a{color:var(--accent);text-decoration:underline}.consent-screen .outline-pred{margin-top:10px}
 .support-inbox{margin:12px 0 20px}.support-inbox .community-post{margin-top:10px;overflow-wrap:anywhere}.support-inbox .community-post small{color:var(--muted)}
+.mode-switch{display:flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:10px;background:#102019}
+.mode-switch button{border:0;background:transparent;color:var(--muted);padding:7px 10px;border-radius:7px;font-size:12px;white-space:nowrap;transition:background .18s,color .18s}
+.mode-switch button.active{background:#254739;color:var(--accent)}
+.eligibility-check,.settings-form .eligibility-check{display:flex;align-items:flex-start;gap:10px;line-height:1.5}
+.settings-form .eligibility-check input{width:17px;height:17px;flex:none;accent-color:var(--accent)}
+.deposit-panel{margin:20px 0}.deposit-panel .settings-form p,.settings-form p{color:var(--muted);font-size:13px;line-height:1.6}
+@media(max-width:560px){.pred-header .breadcrumb{display:none}.pred-header .mode-switch{margin-right:auto}.mode-switch button{padding:6px 7px}.balance-pill small{display:none}}

@@ -48,11 +48,11 @@ function Header({page}) {
 function Footer() {
   return <footer className="public-footer"><div className="public-container"><div className="footer-top"><div><Brand/><p>A clearer way to explore prediction markets.</p></div>
     <nav aria-label="Policies and support">{policies.map(([href,label])=><a key={href} href={href}>{label}</a>)}</nav></div>
-    <div className="footer-bottom"><span>© {new Date().getFullYear()} PredictNG</span><span>Demo platform · Credits have no cash value</span></div></div></footer>
+    <div className="footer-bottom"><span>© {new Date().getFullYear()} PredictNG</span><span>Demo and real-money account modes</span></div></div></footer>
 }
 const steps = [
   [Target,'Explore a question','Read the question, closing time and resolution criteria.'],
-  [CheckCircle2,'Choose True or False','Each prediction uses a fixed ₦1,000 in demo credit.'],
+  [CheckCircle2,'Choose True or False','Each prediction uses a fixed ₦1,000 from your selected wallet.'],
   [BarChart3,'Follow the result','Track your prediction and the outcome in your account.'],
 ]
 function Welcome() {
@@ -63,7 +63,7 @@ function Welcome() {
         <h1>Explore questions.<br/><em>Predict outcomes.</em></h1>
         <p>Discover prediction markets, make a True or False choice, and follow the results from your dashboard.</p>
         <div className="welcome-actions"><a className="public-button" href="/signup.html">Create your account <ArrowRight size={18}/></a><a className="public-secondary" href="/how-it-works.html">See how it works</a></div>
-        <div className="welcome-note"><ShieldCheck size={17}/> ₦1,000 per prediction · Demo credits only</div>
+        <div className="welcome-note"><ShieldCheck size={17}/> ₦1,000 per prediction · Demo and real modes</div>
       </div>
       <div className="welcome-art"><div className="art-image" aria-hidden="true"/><div className="art-ring ring-one"/><div className="art-ring ring-two"/>
         <div className="example-card"><div className="example-top"><span className="example-dot"/> INTERACTIVE EXAMPLE</div>
@@ -97,7 +97,7 @@ function Auth({mode}) {
   }
   return <main id="main" className="auth-layout public-container">
     <aside className="auth-intro"><div className="public-kicker"><span/> MEMBER ACCESS</div><h1>{signup?'Create your account.':'Welcome back.'}</h1>
-      <p>{signup?'Join the prediction workspace and explore markets with demo credits.':'Sign in to view your predictions, balance and account activity.'}</p>
+      <p>{signup?'Start with demo credits and register a real account where available.':'Sign in to view your predictions, balance and account activity.'}</p>
       <div className="auth-art" aria-hidden="true"/>
       <div className="auth-intro-note"><ShieldCheck size={18}/> Email and password access</div>
     </aside>
@@ -159,36 +159,36 @@ function SupportForm() {
     </form></section>
 }
 const content = {
-  'how-it-works': {title:'How it works',intro:'A guide to using the PredictNG demo workspace.',sections:[
-    ['Create an account','Sign up with your name, username, email, phone number and password. Your demo wallet starts with ₦10,000 in non-cash credits.'],
+  'how-it-works': {title:'How it works',intro:'A guide to PredictNG account modes and predictions.',sections:[
+    ['Create an account','Sign up with your name, username, email, phone number and password. Your demo wallet starts with ₦10,000 in non-cash credits. Switch to Real money to register a separate account where available. Real accounts require independent verification and a confirmed deposit.'],
     ['Explore markets','Read each question, closing time and resolution criteria. Choose an open market that interests you.'],
-    ['Make a prediction','Choose True or False and confirm the fixed ₦1,000 demo stake. You can make one prediction per market.'],
+    ['Make a prediction','Choose True or False and confirm the fixed ₦1,000 stake from your selected wallet. You can make one prediction per market in each mode.'],
     ['Track outcomes','After a market closes, an administrator resolves it using the published criteria. Review your choices and ledger in My predictions and Naira wallet.'],
   ]},
-  rules: {title:'Market rules',intro:'How predictions, closing times and outcomes work in the demo.',sections:[
-    ['Fixed stake','Every prediction uses exactly ₦1,000 in demo credit. A member can enter each market once. Entries cannot be changed after confirmation.'],
+  rules: {title:'Market rules',intro:'How predictions, closing times and outcomes work across account modes.',sections:[
+    ['Fixed stake','Every prediction uses exactly ₦1,000 from the selected wallet. A member can enter each market once per mode. Entries cannot be changed after confirmation.'],
     ['Closing and resolution','Entries stop at the listed closing time. Each market describes the evidence used to determine True or False. An administrator records the result after closing.'],
     ['Payouts and refunds','Winners share the total stake pool proportionally. With equal stakes, each winner receives an equal share. A void market or a market with no winning entries refunds the stakes. Rounding is in kobo.'],
-    ['Demo limitations','Credits have no cash value. Deposits and withdrawals are unavailable. Example markets are illustrative.'],
+    ['Demo limitations','Demo credits have no cash value and cannot be transferred. Real-money markets require an approved account and verified funds. Pools are separate for each mode. Example markets are illustrative.'],
   ]},
-  terms: {title:'Terms & Conditions',intro:'Version '+TERMS_VERSION+' · These terms cover the current demo service.',sections:[
-    ['Using PredictNG','PredictNG provides a demonstration of True/False prediction markets. By creating an account or accepting these terms, you agree to use the service in accordance with these terms and applicable law.'],
+  terms: {title:'Terms & Conditions',intro:'Version '+TERMS_VERSION+' · These terms cover demo and real-money account modes.',sections:[
+    ['Using PredictNG','PredictNG provides True/False prediction markets with separate demo and, where enabled, real-money accounts. By creating an account or accepting these terms, you agree to use the service in accordance with these terms and applicable law.'],
     ['Your account','Provide accurate account details, keep your password secure and do not share access. Contact support if you suspect unauthorised access.'],
-    ['Predictions and credits','Each entry uses ₦1,000 in demo credit. Credits have no cash value and cannot be deposited, transferred or withdrawn. Market rules describe closing, resolution and refunds.'],
+    ['Predictions and credits','Each entry uses ₦1,000 from the selected wallet. Demo credits have no cash value and cannot be transferred. Real accounts require eligibility review and confirmed deposits. Real-money predictions carry a risk of loss. Market rules describe closing, resolution and refunds.'],
     ['Acceptable use','Do not manipulate markets, impersonate others, interfere with the service, submit abusive content or attempt to access another member’s account.'],
-    ['Availability and changes','The demo may be interrupted for maintenance. Features and terms may change. When terms change, members will be asked to review and accept the current version before using the workspace.'],
+    ['Availability and changes','The service may be interrupted for maintenance. Features and terms may change. When terms change, members will be asked to review and accept the current version before using the workspace.'],
     ['Questions and disputes','Use Help & support to report an account issue or question a market result. Include the market name and relevant evidence. Nothing in these terms removes rights that cannot lawfully be excluded.'],
   ]},
-  privacy: {title:'Privacy Notice',intro:'How the current PredictNG demo handles account and activity information.',sections:[
-    ['Information we use','We store your name, username, email, phone number, password hash, session records, predictions, demo ledger and community posts. Support requests include the email and message you submit.'],
+  privacy: {title:'Privacy Notice',intro:'How PredictNG handles account and activity information.',sections:[
+    ['Information we use','We store your name, username, email, phone number, password hash, session records, predictions, wallet ledgers and community posts. Real-account registration also stores your legal name and date of birth. Payment references and amounts are stored for deposit verification. Support requests include the email and message you submit.'],
     ['Why we use it','Account details and session cookies enable sign-in and account security. Prediction and ledger records operate the demo. Support information helps respond to requests. Password recovery uses an email delivery provider when configured.'],
-    ['Visibility and sharing','Your display name and community posts may be visible to other members. Administrators can access support requests and market management tools. Hosting and email providers may process data to operate the service.'],
+    ['Visibility and sharing','Your display name and community posts may be visible to other members. Administrators can access support requests and market management tools. Hosting, email and payment providers may process data to operate the service. Real-account reviewers can access registration details.'],
     ['Cookies and retention','A session cookie keeps you signed in. Signing out ends that session. Account and prediction records remain in the database until the operator removes them. Backup retention depends on the deployment.'],
     ['Your choices','You can edit your display name and username in Profile. Use Help & support to request access, correction, deletion or other privacy assistance. Requests may require identity verification. You may also contact the Nigeria Data Protection Commission.'],
   ]},
   'responsible-play': {title:'Responsible play',intro:'Keep prediction activity in perspective.',sections:[
     ['Set boundaries','Decide how much time you want to spend here. Take regular breaks and avoid making predictions when you feel pressured.'],
-    ['Understand the stakes','This demo uses credits with no cash value. Results are uncertain and past outcomes do not guarantee future results.'],
+    ['Understand the stakes','Demo credits have no cash value. Real-money predictions can result in financial loss. Results are uncertain and past outcomes do not guarantee future results.'],
     ['Take a break','Sign out whenever you want to pause. If prediction activity is affecting your wellbeing or finances elsewhere, consider speaking with a trusted person or a qualified support professional.'],
   ]},
 }
@@ -196,7 +196,7 @@ function Information({page}) {
   const doc=content[page]
   if(page==='help') return <main id="main" className="public-container info-layout"><div className="info-heading"><div className="public-kicker"><span/> HELP CENTRE</div><h1>Help & support</h1><p>Find answers or send a support request.</p></div>
     <div className="info-body"><section><h2>Frequently asked questions</h2>{[
-      ['Is this real money?','No. The current platform uses demo credits with no cash value.'],
+      ['Is this real money?','Demo credits have no cash value. Where enabled, real accounts use a separate cash wallet after verification and confirmed deposits.'],
       ['How do I reset my password?','Choose Forgot password on the log-in page. Email delivery must be configured by the operator.'],
       ['Can I change a prediction?','Each market accepts one confirmed prediction per member. It cannot be changed.'],
     ].map(([q,a])=><details className="faq" key={q}><summary>{q}<ChevronDown size={17}/></summary><p>{a}</p></details>)}</section><SupportForm/></div></main>

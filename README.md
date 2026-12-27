@@ -19,23 +19,29 @@ The welcome page links to the guide, market rules, terms and conditions, privacy
 
 Support requests are stored in the database and can be reviewed and closed in the administrator support inbox. Configure the administrator email allowlist and key as described below. Run migrations when upgrading an existing database.
 
-The policy pages describe the demo service. Before a public production launch, supply the operator's contact details and retention periods and have the policies reviewed for the intended jurisdiction.
+Before a public production launch, supply the operator's contact details and retention periods and have the policies reviewed for the intended jurisdiction.
 
 ## Prediction flow
 
-Members sign in with email and password. Each prediction costs exactly ₦1,000 in **demo credit**. New demo wallets receive ₦10,000 once. Members may choose True or False once per market. Their portfolio and wallet show recorded predictions and ledger entries.
+Members sign in with email and password and switch between Demo and Real money in the dashboard. New demo wallets receive ₦10,000 in non-cash credit once. Each prediction costs exactly ₦1,000 from the selected wallet. Members may choose True or False once per market per mode. Balances, ledgers, predictions and payout pools are separate.
 
 Markets close at their configured time. An administrator resolves a closed market as True, False or Void using the published criteria. The implementation assumes a proportional pool payout with no fee. Because stakes are equal, winners share the pool equally. Any remainder in kobo goes to the final winner in deterministic address order. Void markets and markets with no winning predictions refund all stakes.
 
 ## Market administration
 
-Set PREDICTION_ADMIN_EMAILS to a comma-separated list of administrator emails and PREDICTION_ADMIN_KEY to a randomly generated secret of at least 32 characters. An administrator signs in with an allowed email and enters the key in Market management on the Prediction markets page. The key is sent only with create and resolve requests and is held in component memory. Serve production traffic over HTTPS.
+Set PREDICTION_ADMIN_EMAILS to a comma-separated list of administrator emails and PREDICTION_ADMIN_KEY to a randomly generated secret of at least 32 characters. An administrator signs in with an allowed email and enters the key in Market management on the Prediction markets page. The key is sent with protected administration requests and is held in component memory. Serve production traffic over HTTPS.
 
 Example markets are installed by migration 006. They are illustrative and should be reviewed before use.
 
 ## Money and production readiness
 
-The current wallet uses **non-cash demo credits**. It does not accept deposits, process payments or support withdrawals. Before accepting real naira, select a payment provider and implement verified payment notifications, reconciliation, withdrawal controls, identity checks, fraud controls and appropriate operational and regulatory review. Review the payout rules and market-resolution process before launch.
+Real money is disabled by default. The integration uses Paystack hosted checkout. A member registers a real account, then an administrator independently verifies identity, age and eligibility outside the application and records the decision under Market management. Approval is not an automated identity check. Approved members can initiate a deposit from the real wallet. The server verifies the payment reference, amount, currency and email before crediting it once. Configure the Paystack webhook URL as /api/payments/paystack/webhook on the public HTTPS origin. Callback verification and signed webhooks share the same credit path.
+
+Before enabling real money, obtain applicable licensing and written Paystack betting approval, establish identity and location checks, responsible-play and fraud controls, financial reconciliation, chargeback handling, secure withdrawals and operational procedures. This code does not implement withdrawals, automated KYC, chargeback handling or geofencing. Do not accept live funds until these are in place and independently reviewed. Existing example markets are demo-only. Administrators must explicitly enable real entries when creating a reviewed market.
+
+For sandbox testing, set REAL_MONEY_ENABLED=true, PAYSTACK_BETTING_APPROVED=true and PAYSTACK_SECRET_KEY to a Paystack test secret in a private environment. Production requires a live secret and the same explicit flags. Never commit secrets. Turning off real money blocks new real bets and deposits. Keep the payment secret available to reconcile already initiated deposits. Run migrations before starting the updated server.
+
+Paystack documents its [betting approval requirements](https://support.paystack.com/en/articles/2127042) and [payment verification](https://paystack.com/docs/payments/verify-payments/).
 
 ## Deployment
 
@@ -48,6 +54,7 @@ Password recovery requires PASSWORD_RESET_SECRET, RESEND_API_KEY and a verified 
     npm run dev:local
     npm run build
     npm run db:migrate
+    npm test
     npm start
 
 Older community and account data are retained by the migrations. Legacy page URLs redirect to the corresponding prediction workspace pages.

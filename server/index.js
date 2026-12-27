@@ -11,6 +11,7 @@ import { rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
 import { pool } from './db.js'
 import { predictionRouter } from './predictions.js'
+import { accountRouter, paymentWebhook } from './accounts.js'
 import { TERMS_VERSION } from '../shared/policies.js'
 
 const app = express()
@@ -85,7 +86,8 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
 }))
-app.use(cors({ origin: appOrigin, credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'], allowedHeaders: ['Content-Type', 'X-Prediction-Admin-Key'] }))
+app.use(cors({ origin: appOrigin, credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'], allowedHeaders: ['Content-Type', 'X-Prediction-Admin-Key', 'X-Account-Mode'] }))
+app.post('/api/payments/paystack/webhook', ...paymentWebhook(pool))
 app.use(express.json({ limit: '20kb', strict: true }))
 app.use(cookieParser())
 
@@ -413,6 +415,7 @@ app.post('/api/feed/:id/reactions', requireSameOrigin, requireSession, asyncRout
   } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error } finally { client.release() }
 }))
 
+app.use('/api/accounts', accountRouter({ pool, requireSession, requireSameOrigin, requireTerms, requireAdmin, appOrigin }))
 app.use('/api/predictions', predictionRouter({ pool, requireSession, requireSameOrigin, requireTerms }))
 app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }))
 
