@@ -30,7 +30,7 @@ export function safeNewsUrl(value) {
     return url.href
   } catch { return null }
 }
-export function configuredNewsFeeds(env = process.env) {
+function configuredRssFeeds(env) {
   if (!env.NEWS_FEEDS_JSON) return env.NODE_ENV === 'production' ? [] : previewFeeds
   if (env.NODE_ENV === 'production' && env.NEWS_FEEDS_LICENSED !== 'true') return []
   let feeds
@@ -44,12 +44,60 @@ export function configuredNewsFeeds(env = process.env) {
     throw Error('NEWS_FEEDS_JSON must contain unique, valid HTTPS feed definitions.')
   return parsed.data
 }
+export function configuredNewsFeeds(env = process.env) {
+  const providers = []
+  if (env.BENZINGA_NEWS_LICENSED === 'true') {
+    const channel = (env.BENZINGA_NEWS_CHANNEL || '').trim()
+    if (!env.BENZINGA_API_KEY?.trim() || !channel || channel.length > 120 || channel.includes(','))
+      throw Error('Licensed Benzinga news requires an API key and one channel name or ID.')
+    providers.push({ id:'benzinga-prediction', name:'Benzinga', topic:'Trending', provider:'benzinga', channel })
+  }
+  if (env.NAN_NEWS_LICENSED === 'true') {
+    const url = safeNewsUrl(env.NAN_NEWS_FEED_URL)
+    if (!url) throw Error('Licensed NAN news requires an authorized HTTPS RSS or Atom feed URL.')
+    providers.push({ id:'nan-news', name:'News Agency of Nigeria', topic:'Trending', provider:'nan', url, classifyTopics:true })
+  }
+  // Preview sources are only a development fallback when no providers were configured.
+  const rssEnv = providers.length && !env.NEWS_FEEDS_JSON ? { ...env, NODE_ENV:'production' } : env
+  const feeds = [...providers, ...configuredRssFeeds(rssEnv)]
+  if (new Set(feeds.map(f=>f.id)).size !== feeds.length) throw Error('News feed IDs must be unique.')
+  return feeds
+}
 const decode = text => String(text).replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (all, code) => {
   const named = { amp:'&', lt:'<', gt:'>', quot:'"', apos:"'", nbsp:' ' }
   if (code[0] !== '#') return named[code.toLowerCase()] || all
   const n = code[1]?.toLowerCase()==='x' ? parseInt(code.slice(2),16) : Number(code.slice(1))
   return n > 0 && n <= 0x10ffff && !(n>=0xd800 && n<=0xdfff) ? String.fromCodePoint(n) : ''
 })
+export function classifyNewsTopic(title, labels = []) {
+  const text = [title, ...labels].join(' ')
+  if (music.test(text)) return 'Music'
+  if (/\b(football|soccer|sports?|basketball|tennis|athletics|fifa|nba|premier league)\b/i.test(text)) return 'Sports'
+  if (/\b(politics|political|election|parliament|senate|president|governor|minister|voting)\b/i.test(text)) return 'Politics'
+  if (/\b(technology|tech|artificial intelligence|AI|software|cybersecurity|computing)\b/i.test(text)) return 'Technology'
+  if (/\b(business|finance|markets?|stocks?|shares|economy|economic|earnings|bank)\b/i.test(text)) return 'Business'
+  if (/\b(science|scientists?|research|space|physics|biology)\b/i.test(text)) return 'Science'
+  if (/\b(entertainment|film|cinema|movie|television|celebrity)\b/i.test(text)) return 'Entertainment'
+  return 'Trending'
+}
+const cleanTitle = value => decode(typeof value === 'string' ? value : '').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim().slice(0,220)
+const newsDate = value => {
+  const date = new Date(value || '')
+  return Number.isFinite(date.getTime()) && date.getTime() <= Date.now()+3600000 ? date.toISOString() : null
+}
+export function parseBenzingaNews(data, feed) {
+  if (!Array.isArray(data)) throw Error('Unexpected Benzinga response.')
+  return data.slice(0,50).flatMap(item => {
+    if (!item || typeof item !== 'object') return []
+    const title = cleanTitle(item.title)
+    const url = safeNewsUrl(item.url)
+    if (title.length < 8 || !url) return []
+    const labels = [...(Array.isArray(item.channels) ? item.channels : []), ...(Array.isArray(item.tags) ? item.tags : [])]
+      .map(v=>typeof v === 'string' ? v : v?.name || '').filter(v=>typeof v === 'string')
+    return [{ id:createHash('sha256').update(url).digest('hex').slice(0,24), title, url, source:feed.name,
+      topic:classifyNewsTopic(title, labels), publishedAt:newsDate(item.created), kind:'news' }]
+  })
+}
 export function parseNewsFeed(xml, feed) {
   if (typeof xml !== 'string' || /<!DOCTYPE|<!ENTITY/i.test(xml)) throw Error('Unsupported feed XML.')
   const data = new XMLParser({ ignoreAttributes:false, processEntities:false, parseTagValue:false, trimValues:true }).parse(xml)
@@ -64,12 +112,14 @@ export function parseNewsFeed(xml, feed) {
     const date = new Date(item.pubDate || item.published || item.updated || '')
     const publishedAt = Number.isFinite(date.getTime()) && date.getTime() <= Date.now()+3600000 ? date.toISOString() : null
     return [{ id:createHash('sha256').update(url).digest('hex').slice(0,24), title, url, source:feed.name,
-      topic:feed.classifyMusic && music.test(title) ? 'Music' : feed.topic, publishedAt, kind:'news' }]
+      topic:feed.classifyTopics ? classifyNewsTopic(title, (Array.isArray(item.category) ? item.category : [item.category])
+        .map(v=>typeof v === 'string' ? v : v?.['#text'] || '').filter(Boolean))
+        : feed.classifyMusic && music.test(title) ? 'Music' : feed.topic, publishedAt, kind:'news' }]
   })
 }
-async function readFeed(url, fetcher) {
+async function readFeed(url, fetcher, accept = 'application/rss+xml, application/atom+xml, application/xml, text/xml', extraHeaders = {}) {
   const response = await fetcher(url, { redirect:'error', signal:AbortSignal.timeout(15000),
-    headers:{ 'Accept':'application/rss+xml, application/atom+xml, application/xml, text/xml', 'User-Agent':'KawfeeOdds-News/1.0' } })
+    headers:{ 'Accept':accept, 'User-Agent':'KawfeeOdds-News/1.0', ...extraHeaders } })
   if (!response.ok || !response.body) throw Error('Feed unavailable.')
   const reader = response.body.getReader()
   const chunks = []
@@ -85,7 +135,31 @@ async function readFeed(url, fetcher) {
   } finally { await reader.cancel().catch(()=>{}) }
   return Buffer.concat(chunks).toString('utf8')
 }
-export async function refreshNewsFeeds(pool, feeds, fetcher = fetch) {
+export async function fetchNewsItems(feed, fetcher = fetch, env = process.env) {
+  if (feed.provider === 'benzinga') {
+    if (!env.BENZINGA_API_KEY) throw Error('Benzinga API key is missing.')
+    const url = new URL('https://api.benzinga.com/api/v2/news')
+    url.searchParams.set('token', env.BENZINGA_API_KEY)
+    url.searchParams.set('channels', feed.channel)
+    url.searchParams.set('pageSize', '25')
+    try {
+      return parseBenzingaNews(JSON.parse(await readFeed(url.href, fetcher, 'application/json')), feed)
+    } catch {
+      // Never propagate a URL or provider response that could contain the API token.
+      throw Error('Benzinga news is unavailable or the channel is not entitled.')
+    }
+  }
+  if (feed.provider === 'nan') {
+    try {
+      const headers = env.NAN_NEWS_BEARER_TOKEN ? { Authorization:'Bearer ' + env.NAN_NEWS_BEARER_TOKEN } : {}
+      return parseNewsFeed(await readFeed(feed.url, fetcher, undefined, headers), feed)
+    } catch {
+      throw Error('NAN news feed is unavailable or unsupported.')
+    }
+  }
+  return parseNewsFeed(await readFeed(feed.url, fetcher), feed)
+}
+export async function refreshNewsFeeds(pool, feeds, fetcher = fetch, env = process.env) {
   if (!feeds.length) return
   const client = await pool.connect()
   let locked = false
@@ -97,7 +171,7 @@ export async function refreshNewsFeeds(pool, feeds, fetcher = fetch) {
       const recent = await client.query("SELECT 1 FROM news_feed_cache WHERE feed_id=$1 AND attempted_at > now()-interval '4 minutes'", [key])
       if (recent.rowCount) continue
       try {
-        const items = parseNewsFeed(await readFeed(feed.url, fetcher), feed)
+        const items = await fetchNewsItems(feed, fetcher, env)
         if (!items.length) throw Error('Feed has no usable items.')
         await client.query(`INSERT INTO news_feed_cache (feed_id,items,fetched_at,attempted_at,failed)
           VALUES ($1,$2::jsonb,now(),now(),false) ON CONFLICT (feed_id) DO UPDATE

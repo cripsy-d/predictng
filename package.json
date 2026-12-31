@@ -13,6 +13,7 @@
     "db:migrate": "node server/migrate.js",
     "db:seed": "node server/seed.js",
     "test": "node --test tests/*.test.js",
+    "news:check": "node scripts/check-news-providers.mjs",
     "compliance:configure": "node scripts/configure-compliance.mjs",
     "compliance:status": "node scripts/compliance-status.mjs"
   },
