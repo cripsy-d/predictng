@@ -1,1 +1,1 @@
-export const TERMS_VERSION = '2.1'
+export const TERMS_VERSION = '2.2'

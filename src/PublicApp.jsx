@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react'
-import { Activity, ArrowLeft, ArrowRight, BarChart3, BookOpen, Check, CheckCircle2, ChevronDown, Eye, EyeOff, HelpCircle, LockKeyhole, Menu, MessageCircle, ShieldCheck, Target, Wallet, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BarChart3, BookOpen, Check, CheckCircle2, ChevronDown, Eye, EyeOff, HelpCircle, LockKeyhole, Menu, MessageCircle, ShieldCheck, Target, Wallet, X } from 'lucide-react'
 import { TERMS_VERSION } from '../shared/policies.js'
+import { MARKET_CATEGORIES } from '../shared/market-categories.js'
+import BrandMark from './BrandMark.jsx'
+import { categoryIcons } from './categoryIcons.jsx'
 import './public-app.css'
 
 const links = [
-  ['/how-it-works.html','How it works'], ['/rules.html','Market rules'], ['/help.html','Help'],
+  ['/about.html','About'], ['/how-it-works.html','How it works'], ['/rules.html','Market rules'], ['/help.html','Help'],
 ]
 const policies = [
   ['/terms.html','Terms & Conditions'], ['/privacy.html','Privacy Notice'],
@@ -29,11 +32,12 @@ function destination() {
     const legacy = {'/learn.html':'guide','/get_started.html':'guide','/quests&bounties.html':'markets','/governance.html':'markets','/community.html':'community','/quests':'markets','/community':'community','/governance':'markets','/learn':'guide'}
     if (legacy[url.pathname.toLowerCase()]) return '/dashboard.html#' + legacy[url.pathname.toLowerCase()]
     if (!['/dashboard.html','/index.html'].includes(url.pathname)) return '/dashboard.html'
-    return '/dashboard.html' + url.hash
+    const category = url.searchParams.get('category')
+    return '/dashboard.html' + (MARKET_CATEGORIES.includes(category) ? '?category='+encodeURIComponent(category) : '') + (url.hash || (MARKET_CATEGORIES.includes(category) ? '#/markets' : ''))
   } catch { return '/dashboard.html' }
 }
 function Brand() {
-  return <a className="public-brand" href="/index.html" aria-label="Kawfee Odds home"><span className="public-logo"><Activity size={23}/></span><span>Kawfee <b>Odds</b></span></a>
+  return <a className="public-brand" href="/index.html" aria-label="Kawfee Odds home"><BrandMark/><span>Kawfee <b>Odds</b></span></a>
 }
 function Header({page}) {
   const [open,setOpen] = useState(false)
@@ -47,34 +51,62 @@ function Header({page}) {
 }
 function Footer() {
   return <footer className="public-footer"><div className="public-container"><div className="footer-top"><div><Brand/><p>A clearer way to explore prediction markets.</p></div>
-    <nav aria-label="Policies and support">{policies.map(([href,label])=><a key={href} href={href}>{label}</a>)}</nav></div>
+    <nav aria-label="Policies and support"><a href="/about.html">About</a>{policies.map(([href,label])=><a key={href} href={href}>{label}</a>)}</nav></div>
     <div className="footer-bottom"><span>© {new Date().getFullYear()} Kawfee Odds</span><span>Demo and real-money account modes</span></div></div></footer>
 }
 const steps = [
   [Target,'Explore a question','Read the question, closing time and resolution criteria.'],
-  [CheckCircle2,'Choose True or False','Each prediction uses a fixed ₦1,000 from your selected wallet.'],
+  [CheckCircle2,'Choose an outcome','Each prediction uses a fixed ₦1,000 from your selected wallet.'],
   [BarChart3,'Follow the result','Track your prediction and the outcome in your account.'],
 ]
+function CategoryShowcase() {
+  return <section className="public-container category-showcase">
+    <div className="section-heading-public"><div><div className="public-kicker"><span/> EXPLORE MARKETS</div><h2>Browse by category</h2></div><p>Find the questions that interest you.</p></div>
+    <div className="category-showcase-grid">{MARKET_CATEGORIES.map(category=>{
+      const Icon=categoryIcons[category]
+      return <a className="category-tile" key={category} href={'/dashboard.html?category='+encodeURIComponent(category)+'#/markets'}>
+        <span className="category-tile-icon"><Icon size={21}/></span><strong>{category}</strong><ArrowRight size={15}/>
+      </a>
+    })}</div>
+    <p className="category-note">Shares and Crypto are prediction topics. Kawfee Odds does not exchange or custody those assets.</p>
+  </section>
+}
+function BirdGallery() {
+  return <div className="bird-gallery" aria-label="Colors and birds inspiring Kawfee Odds">
+    <img src="/bird-turquoise.jpg" alt="Turquoise and copper bird" loading="lazy"/>
+    <img src="/bird-forest.jpg" alt="Black and white crested bird in a forest" loading="lazy"/>
+    <img src="/bird-woodpecker.jpg" alt="Red-crested woodpecker on a tree" loading="lazy"/>
+  </div>
+}
+function AboutFeature() {
+  return <section className="public-container about-feature"><BirdGallery/><div>
+    <div className="public-kicker"><span/> ABOUT THE PLATFORM</div><h2>Meet Kawfee Odds</h2>
+    <p>Explore questions about sport, technology, markets and public events. Compare possible outcomes, make a prediction and follow the result in your dashboard.</p>
+    <a className="inline-link" href="/about.html">About Kawfee Odds <ArrowRight size={16}/></a>
+  </div></section>
+}
 function Welcome() {
   const [example,setExample] = useState(null)
   return <main id="main">
     <section className="welcome-hero public-container">
       <div className="welcome-copy"><div className="public-kicker"><span/> PREDICTION PLATFORM</div>
         <h1>Explore questions.<br/><em>Predict outcomes.</em></h1>
-        <p>Discover prediction markets, make a True or False choice, and follow the results from your dashboard.</p>
+        <p>Explore questions, compare named outcomes or True/False choices, and follow the results from your dashboard.</p>
         <div className="welcome-actions"><a className="public-button" href="/signup.html">Create your account <ArrowRight size={18}/></a><a className="public-secondary" href="/how-it-works.html">See how it works</a></div>
         <div className="welcome-note"><ShieldCheck size={17}/> ₦1,000 per prediction · Demo and real modes</div>
       </div>
       <div className="welcome-art"><div className="art-image" aria-hidden="true"/><div className="art-ring ring-one"/><div className="art-ring ring-two"/>
         <div className="example-card"><div className="example-top"><span className="example-dot"/> INTERACTIVE EXAMPLE</div>
-          <strong>Will the event happen?</strong><div className="example-choices">{[true,false].map(v=><button key={String(v)} aria-pressed={example===v} onClick={()=>setExample(v)}>{v?'True':'False'}</button>)}</div>
+          <strong>Who wins the exhibition debate?</strong><div className="example-choices">{['Ada','Bayo','Draw'].map(v=><button key={v} aria-pressed={example===v} onClick={()=>setExample(v)}>{v}</button>)}</div>
           <small aria-live="polite">{example===null?'Try a choice · No stake placed':'Example selected · No stake placed'}</small>
         </div>
       </div>
     </section>
+    <CategoryShowcase/>
     <section className="public-section steps-section"><div className="public-container"><div className="section-heading-public"><div><div className="public-kicker"><span/> THE PROCESS</div><h2>How it works</h2></div><a className="inline-link" href="/how-it-works.html">Read the guide <ArrowRight size={16}/></a></div>
       <div className="public-steps">{steps.map(([Icon,title,desc],i)=><article key={title}><div className="step-top"><span className="step-icon"><Icon size={22}/></span><small>0{i+1}</small></div><h3>{title}</h3><p>{desc}</p></article>)}</div>
     </div></section>
+    <AboutFeature/>
     <section className="public-container welcome-cta"><div><h2>Know the rules before you begin.</h2><p>Review market settlement, account terms and responsible play guidance.</p></div><a className="public-secondary" href="/rules.html">Explore the rules <ArrowRight size={16}/></a></section>
   </main>
 }
@@ -159,20 +191,27 @@ function SupportForm() {
     </form></section>
 }
 const content = {
+  about: {title:'About Kawfee Odds',intro:'A place to explore prediction markets and follow how outcomes resolve.',sections:[
+    ['Our platform','Kawfee Odds lets members compare possible outcomes on questions across sports, technology, business, politics and other topics. Each market publishes its closing time and resolution criteria.'],
+    ['Two account modes','New members can explore with ₦10,000 in non-cash demo credit. Real-money access, where available, requires verification and confirmed deposits. The wallets and prediction pools are separate.'],
+    ['How outcomes work','A market can offer named choices, such as competitors, or True/False. The displayed percentages show the share of stakes on each outcome. Results are resolved using the published criteria.'],
+    ['Responsible participation','Real-money predictions carry a risk of loss. Review the market rules and responsible play guidance before participating. Account controls are available in Profile.'],
+  ]},
   'how-it-works': {title:'How it works',intro:'A guide to Kawfee Odds account modes and predictions.',sections:[
     ['Create an account','Sign up with your name, username, email, phone number and password. Your demo wallet starts with ₦10,000 in non-cash credits. Switch to Real money to register a separate account where available. Real accounts require independent verification and a confirmed deposit.'],
     ['Explore markets','Read each question, closing time and resolution criteria. Choose an open market that interests you.'],
-    ['Make a prediction','Choose True or False and confirm the fixed ₦1,000 stake from your selected wallet. You can make one prediction per market in each mode.'],
+    ['Make a prediction','Choose a listed outcome, such as a competitor, or True/False for a binary question. Confirm the fixed ₦1,000 stake from your selected wallet. You can make one prediction per market in each mode.'],
     ['Track outcomes','After a market closes, an administrator resolves it using the published criteria. Review your choices and ledger in My predictions and Naira wallet.'],
   ]},
   rules: {title:'Market rules',intro:'How predictions, closing times and outcomes work across account modes.',sections:[
     ['Fixed stake','Every prediction uses exactly ₦1,000 from the selected wallet. A member can enter each market once per mode. Entries cannot be changed after confirmation.'],
-    ['Closing and resolution','Entries stop at the listed closing time. Each market describes the evidence used to determine True or False. An administrator records the result after closing.'],
+    ['Closing and resolution','Entries stop at the listed closing time. Each market describes the evidence used to determine the winning outcome. An administrator records the result after closing.'],
+    ['Outcome percentages','Percentages show the share of stakes placed on each outcome in the selected account mode. They reflect participation and do not guarantee the result.'],
     ['Payouts and refunds','Winners share the total stake pool proportionally. With equal stakes, each winner receives an equal share. A void market or a market with no winning entries refunds the stakes. Rounding is in kobo.'],
     ['Demo limitations','Demo credits have no cash value and cannot be transferred. Real-money markets require an approved account and verified funds. Pools are separate for each mode. Example markets are illustrative.'],
   ]},
   terms: {title:'Terms & Conditions',intro:'Version '+TERMS_VERSION+' · These terms cover demo and real-money account modes.',sections:[
-    ['Using Kawfee Odds','Kawfee Odds provides True/False prediction markets with separate demo and, where enabled, real-money accounts. By creating an account or accepting these terms, you agree to use the service in accordance with these terms and applicable law.'],
+    ['Using Kawfee Odds','Kawfee Odds provides prediction markets with named outcomes or True/False choices, and separate demo and, where enabled, real-money accounts. By creating an account or accepting these terms, you agree to use the service in accordance with these terms and applicable law.'],
     ['Your account','Provide accurate account details, keep your password secure and do not share access. Contact support if you suspect unauthorised access.'],
     ['Predictions and credits','Each entry uses ₦1,000 from the selected wallet. Demo credits have no cash value and cannot be transferred. Real accounts require eligibility review and confirmed deposits. Real-money predictions carry a risk of loss. Market rules describe closing, resolution and refunds.'],
     ['Responsible participation','Real accounts are subject to location verification, account review and spending limits. You can lower limits or self-exclude in Profile. Self-exclusion cannot be shortened through the application.'],
@@ -204,8 +243,8 @@ function Information({page}) {
     ].map(([q,a])=><details className="faq" key={q}><summary>{q}<ChevronDown size={17}/></summary><p>{a}</p></details>)}</section><SupportForm/></div></main>
   if(!doc) return <main id="main" className="simple-form-wrap"><h1>Page not found</h1><a href="/index.html">Return home</a></main>
   return <main id="main" className="public-container info-layout"><div className="info-heading"><div className="public-kicker"><span/> KAWFEE ODDS INFORMATION</div><h1>{doc.title}</h1><p>{doc.intro}</p></div>
-    <div className="info-columns"><aside className="info-nav" aria-label="Information pages">{[['/how-it-works.html','How it works'],...policies].map(([href,label])=><a key={href} href={href} aria-current={href==='/'+page+'.html'?'page':undefined}>{label}</a>)}</aside>
-      <article className="info-body">{doc.sections.map(([title,body])=><section key={title}><h2>{title}</h2><p>{body}</p></section>)}
+    <div className="info-columns"><aside className="info-nav" aria-label="Information pages">{[['/about.html','About'],['/how-it-works.html','How it works'],...policies].map(([href,label])=><a key={href} href={href} aria-current={href==='/'+page+'.html'?'page':undefined}>{label}</a>)}</aside>
+      <article className="info-body">{page==='about' && <BirdGallery/>}{doc.sections.map(([title,body])=><section key={title}><h2>{title}</h2><p>{body}</p></section>)}
         {page==='privacy' && <p><a href="https://ndpc.gov.ng/" target="_blank" rel="noreferrer">Nigeria Data Protection Commission ↗</a></p>}
         <a className="inline-link" href="/help.html"><HelpCircle size={16}/> Get help <ArrowRight size={15}/></a>
       </article></div></main>

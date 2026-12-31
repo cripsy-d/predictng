@@ -59,6 +59,13 @@ test('demo and verified real balances remain separate', async () => {
       const response = await originalFetch(base+path,{method,headers:{'Content-Type':'application/json','X-Account-Mode':mode,'X-Verified-Location':locationHeader},body:body===undefined?undefined:JSON.stringify(body)})
       return {code:response.status, data:await response.json()}
     }
+    process.env.PREDICTION_ADMIN_EMAILS = 'test@example.com'
+    process.env.PREDICTION_ADMIN_KEY = 'test-admin-key-at-least-32-characters'
+    async function admin(path, body) {
+      const response = await originalFetch(base+path,{method:'POST',headers:{'Content-Type':'application/json',
+        'X-Prediction-Admin-Key':process.env.PREDICTION_ADMIN_KEY},body:JSON.stringify(body)})
+      return {code:response.status,data:await response.json()}
+    }
     const demo = await call('/predictions/wallet')
     assert.equal(demo.data.balanceKobo,'1000000')
     assert.equal((await call('/accounts/register','POST',{legalName:'Test Person',dateOfBirth:'2015-01-01',adultAndEligible:true})).code,400)
@@ -92,6 +99,23 @@ test('demo and verified real balances remain separate', async () => {
     assert.equal((await call('/predictions/markets/'+market+'/bets','POST',{choice:false})).code,201)
     assert.equal((await call('/predictions/wallet')).data.balanceKobo,'900000')
     assert.equal((await query("SELECT count(*)::int AS n FROM prediction_ledger WHERE kind='DEPOSIT'")).rows[0].n,1)
+    const customBody = {title:'Who wins the debate?',description:'Resolve using the official debate results.',
+      category:'AI',closesAt:new Date(Date.now()+86400000).toISOString(),marketType:'CUSTOM',options:['Ada','Bayo','Draw'],realEnabled:true}
+    assert.equal((await admin('/predictions/markets',{...customBody,options:['Ada','ada']})).code,400)
+    const custom = await admin('/predictions/markets',customBody)
+    assert.equal(custom.code,201)
+    const customMarket = (await call('/predictions/markets')).data.markets.find(m=>m.id===custom.data.id)
+    assert.deepEqual(customMarket.options.map(o=>o.label),['Ada','Bayo','Draw'])
+    assert.equal((await call('/predictions/markets/'+custom.data.id+'/bets','POST',{choice:true})).code,409)
+    assert.equal((await call('/predictions/markets/'+custom.data.id+'/bets','POST',{optionId:crypto.randomUUID()})).code,409)
+    assert.equal((await call('/predictions/markets/'+custom.data.id+'/bets','POST',{optionId:customMarket.options[1].id})).code,201)
+    assert.equal((await call('/predictions/markets/'+custom.data.id+'/bets','POST',{optionId:customMarket.options[0].id},'REAL')).code,201)
+    const updated = (await call('/predictions/markets')).data.markets.find(m=>m.id===custom.data.id)
+    assert.equal(updated.options[1].total_kobo,'100000')
+    assert.equal((await call('/predictions/wallet')).data.bets.find(b=>b.option_id===customMarket.options[1].id).option_label,'Bayo')
+    await query("UPDATE prediction_markets SET closes_at=now()-interval '1 day' WHERE id=$1",[custom.data.id])
+    assert.equal((await admin('/predictions/markets/'+custom.data.id+'/resolve',{outcome:'TRUE'})).code,409)
+    assert.equal((await admin('/predictions/markets/'+custom.data.id+'/resolve',{outcome:'OPTION',optionId:customMarket.options[1].id})).data.status,'RESOLVED')
     assert.equal((await call('/accounts/controls','POST',{depositNaira:1000,stakeNaira:1000})).code,200)
     assert.equal((await call('/accounts/controls','POST',{depositNaira:2000,stakeNaira:1000})).code,409)
     assert.equal((await call('/accounts/deposits','POST',{amountNaira:1000})).code,403)

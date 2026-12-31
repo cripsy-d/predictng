@@ -1,6 +1,6 @@
 # Kawfee Odds
 
-A naira-denominated True/False prediction platform built with React, Vite, Express and PostgreSQL.
+A naira-denominated prediction platform built with React, Vite, Express and PostgreSQL.
 
 ## Run locally
 
@@ -17,15 +17,17 @@ The local launcher starts PGlite when the configured loopback PostgreSQL port is
 
 The welcome page links to the guide, market rules, terms and conditions, privacy notice, responsible play guidance and help desk. Registration records acceptance of the current terms version. Existing members must accept updated terms before placing predictions or posting to the community.
 
+The About page and category browser cover Sports, Technology, AI, Companies, Shares, Crypto, Politics, Business, Economics, Science, Weather, Entertainment, Culture and Other. Shares and Crypto are prediction topics. The platform does not exchange or custody those assets. The bird-inspired logo is in `public/kawfee-mark.svg`.
+
 Support requests are stored in the database and can be reviewed and closed in the administrator support inbox. Configure the administrator email allowlist and key as described below. Run migrations when upgrading an existing database.
 
 Before a public production launch, supply the operator's contact details and retention periods and have the policies reviewed for the intended jurisdiction.
 
 ## Prediction flow
 
-Members sign in with email and password and switch between Demo and Real money in the dashboard. New demo wallets receive ₦10,000 in non-cash credit once. Each prediction costs exactly ₦1,000 from the selected wallet. Members may choose True or False once per market per mode. Balances, ledgers, predictions and payout pools are separate.
+Members sign in with email and password and switch between Demo and Real money in the dashboard. New demo wallets receive ₦10,000 in non-cash credit once. Each prediction costs exactly ₦1,000 from the selected wallet. Markets support True/False or 2–8 named outcomes. Members choose once per market per mode. Balances, ledgers, predictions and payout pools are separate.
 
-Markets close at their configured time. An administrator resolves a closed market as True, False or Void using the published criteria. The implementation assumes a proportional pool payout with no fee. Because stakes are equal, winners share the pool equally. Any remainder in kobo goes to the final winner in deterministic address order. Void markets and markets with no winning predictions refund all stakes.
+Markets close at their configured time. An administrator resolves a closed market to its winning outcome or Void using the published criteria. Named outcomes display their share of stakes in each account mode. These percentages reflect participation. The implementation assumes a proportional pool payout with no fee. Because stakes are equal, winners share the pool equally. Any remainder in kobo goes to the final winner in deterministic address order. Void markets and markets with no winning predictions refund all stakes.
 
 ## Market administration
 

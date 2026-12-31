@@ -14,6 +14,7 @@ export default defineConfig(({ mode }) => {
       welcome: resolve(process.cwd(), 'web.html'),
       auth: resolve(process.cwd(), 'auth.html'),
       login: resolve(process.cwd(), 'login.html'),
+      about: resolve(process.cwd(), 'about.html'),
       signup: resolve(process.cwd(), 'signup.html'),
       howItWorks: resolve(process.cwd(), 'how-it-works.html'),
       rules: resolve(process.cwd(), 'rules.html'),

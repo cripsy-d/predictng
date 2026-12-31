@@ -1,4 +1,4 @@
-:root{font-family:Inter,"Segoe UI",sans-serif;color:#e6f1eb;background:#0b1714;font-synthesis:none;--bg:#0b1714;--panel:#13251f;--line:#2a4339;--muted:#9db4a8;--accent:#64dfc4;--copper:#efb28a}
+:root{font-family:Inter,"Segoe UI",sans-serif;color:#edf3ed;background:#0b191d;font-synthesis:none;--bg:#0b191d;--panel:#142a30;--line:#2a454a;--muted:#a9bebc;--accent:#63ded0;--copper:#e8ac83}
 *{box-sizing:border-box}body{margin:0;min-width:320px}button,input,textarea,select{font:inherit}button,a{cursor:pointer}button{color:inherit}a{color:inherit;text-decoration:none}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}button:disabled{opacity:.5;cursor:not-allowed}
 .prediction-app,.landing{min-height:100vh;background:radial-gradient(ellipse at 90% 0%,#18372b 0%,transparent 38%),var(--bg)}
 .pred-sidebar{width:248px;position:fixed;inset:0 auto 0 0;background:#0d1d17;border-right:1px solid var(--line);padding:26px 16px;display:flex;flex-direction:column;z-index:20}
@@ -36,3 +36,16 @@
 .settings-form .eligibility-check input{width:17px;height:17px;flex:none;accent-color:var(--accent)}
 .deposit-panel{margin:20px 0}.deposit-panel .settings-form p,.settings-form p{color:var(--muted);font-size:13px;line-height:1.6}
 @media(max-width:560px){.pred-header .breadcrumb{display:none}.pred-header .mode-switch{margin-right:auto}.mode-switch button{padding:6px 7px}.balance-pill small{display:none}}
+.outcome-list{display:grid;gap:7px;margin:10px 0}
+.outcome-option{position:relative;isolation:isolate;overflow:hidden;display:flex;justify-content:space-between;gap:8px;text-align:left;border:1px solid #365747;border-radius:8px;background:#10251c;color:#e6f1eb;padding:10px;font-size:13px}
+.outcome-option .outcome-fill{position:absolute;inset:0 auto 0 0;background:#285540;z-index:-1;transition:width .3s ease}
+.outcome-option b{color:var(--accent)}.outcome-option:disabled{opacity:.8}.outcome-hint{color:var(--muted);font-size:11px;margin-top:auto}
+.choice-row{flex-wrap:wrap}.choice-row button{min-width:80px}
+.option-editor{border:1px solid var(--line);border-radius:9px;display:grid;gap:8px;padding:12px}.option-editor legend{font-size:13px;color:var(--muted)}
+.option-edit-row{display:flex;gap:7px}.option-edit-row input{min-width:0;flex:1}.option-editor button{justify-self:start}
+.kawfee-mark{display:block;flex:none;width:42px;height:42px}
+.prediction-app{background:radial-gradient(ellipse at 90% 0%,#17343a 0%,transparent 38%),var(--bg)}
+.pred-sidebar,.pred-header{background:#0e2127}.pred-sidebar nav button:hover,.pred-sidebar nav .nav-selected{background:#19373d}
+.summary-card,.market-card,.guide-card,.settings-form,.wallet-balance,.table-list,.community-post,.admin-panel{background:linear-gradient(145deg,#193038,#11252b)}
+.category-row button{display:inline-flex;align-items:center;gap:5px}.category-row .active{color:var(--accent);border-color:#48846a}
+.outcome-option{background:#11282e;border-color:#36575c}.outcome-option .outcome-fill{background:#24534f}
