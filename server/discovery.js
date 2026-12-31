@@ -1,13 +1,18 @@
 import express from 'express'
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 
+export const showExamples = () => process.env.NODE_ENV !== 'production'
+
 // Public discovery uses demo aggregates exclusively. No member identifiers are returned.
-export function discoveryRouter({ pool }) {
+export function discoveryRouter({ pool, includeExamples = showExamples, cacheMs = 5000 }) {
   const router = express.Router()
   const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res)).catch(next)
+  let cached = null, pending = null
   router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
-  router.get('/markets', wrap(async (_req, res) => {
-    const result = await pool.query(`SELECT m.id, m.title, m.description, m.category, m.market_type,
+
+  async function markets() {
+    const result = await pool.query(`SELECT m.id, m.title, m.description, m.category, m.market_type, m.is_example,
       m.created_at, m.closes_at, COALESCE(t.total,0)::text AS total_kobo,
       COALESCE(t.true_total,0)::text AS true_kobo, COALESCE(t.count,0)::int AS participants,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id', o.id, 'label', o.label, 'total_kobo',
@@ -17,22 +22,48 @@ export function discoveryRouter({ pool }) {
       FROM prediction_markets m
       LEFT JOIN LATERAL (SELECT SUM(stake_kobo) AS total, SUM(stake_kobo) FILTER (WHERE choice) AS true_total,
         COUNT(*) AS count FROM prediction_bets WHERE market_id=m.id AND account_mode='DEMO') t ON true
-      WHERE m.status='OPEN' AND m.closes_at > now()
-      ORDER BY COALESCE(t.count,0) DESC, m.created_at DESC LIMIT 100`)
-    res.json({ markets: result.rows })
-  }))
-  router.get('/activity', wrap(async (_req, res) => {
+      WHERE m.status='OPEN' AND m.closes_at > now() AND ($1 OR NOT m.is_example)
+      ORDER BY COALESCE(t.count,0) DESC, m.created_at DESC, m.id LIMIT 100`, [includeExamples()])
+    return result.rows
+  }
+  async function activity() {
     const result = await pool.query(`SELECT m.id AS market_id, m.title, m.category,
       CASE WHEN b.option_id IS NOT NULL THEN o.label WHEN b.choice THEN 'True' ELSE 'False' END AS outcome,
-      b.stake_kobo::text, date_trunc('minute',b.created_at) AS created_at
+      SUM(b.stake_kobo)::text AS stake_kobo, COUNT(*)::int AS predictions,
+      date_trunc('minute',b.created_at) AS created_at
       FROM prediction_bets b JOIN prediction_markets m ON m.id=b.market_id
       LEFT JOIN prediction_options o ON o.id=b.option_id
-      WHERE b.account_mode='DEMO' ORDER BY b.created_at DESC, b.id DESC LIMIT 20`)
-    res.json({ activity: result.rows })
+      WHERE b.account_mode='DEMO' AND m.status='OPEN' AND m.closes_at > now() AND ($1 OR NOT m.is_example)
+      GROUP BY m.id, m.title, m.category, outcome, date_trunc('minute',b.created_at)
+      ORDER BY created_at DESC, m.id, outcome LIMIT 20`, [includeExamples()])
+    return result.rows
+  }
+  async function snapshot() {
+    const examples = includeExamples()
+    if (cached && cached.examples === examples && cached.until > Date.now()) return cached
+    if (!pending) {
+      pending = Promise.all([markets(), activity()]).then(([markets, activity]) => {
+        const body = JSON.stringify({ markets, activity })
+        cached = { body, tag:'"' + createHash('sha256').update(body).digest('hex') + '"', examples, until:Date.now()+cacheMs }
+        return cached
+      }).finally(() => { pending = null })
+    }
+    return pending
+  }
+  router.get('/snapshot', wrap(async (req, res) => {
+    const data = await snapshot()
+    res.set('Cache-Control', 'private, no-cache')
+    res.set('ETag', data.tag)
+    if (req.get('If-None-Match') === data.tag) return res.status(304).end()
+    res.type('application/json').send(data.body)
   }))
+  router.get('/markets', wrap(async (_req, res) => res.json({ markets:await markets() })))
+  router.get('/activity', wrap(async (_req, res) => res.json({ activity:await activity() })))
   router.get('/markets/:id/history', wrap(async (req, res) => {
     const id = z.string().uuid().safeParse(req.params.id)
     if (!id.success) return res.status(400).json({ error: 'Invalid market.' })
+    const visible = await pool.query('SELECT 1 FROM prediction_markets WHERE id=$1 AND ($2 OR NOT is_example)', [id.data,includeExamples()])
+    if (!visible.rowCount) return res.status(404).json({ error:'Market not found.' })
     const result = await pool.query(`SELECT date_trunc('minute',created_at) AS time, choice, option_id,
       SUM(stake_kobo)::text AS amount FROM prediction_bets
       WHERE market_id=$1 AND account_mode='DEMO'

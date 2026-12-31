@@ -3,6 +3,7 @@ import crypto from 'node:crypto'
 import { z } from 'zod'
 import { programAuthorization, realAccess, lockRealAccount, complianceEvent } from './compliance.js'
 import { MARKET_CATEGORIES } from '../shared/market-categories.js'
+import { showExamples } from './discovery.js'
 
 const STAKE = 100000n
 const DEMO_CREDIT = 1000000n
@@ -65,8 +66,8 @@ export function predictionRouter({ pool, requireSession, requireSameOrigin, requ
       LEFT JOIN LATERAL (SELECT SUM(stake_kobo) AS total, SUM(stake_kobo) FILTER (WHERE choice) AS true_total, COUNT(*) AS count
         FROM prediction_bets WHERE market_id = m.id AND account_mode = $2) t ON true
       LEFT JOIN prediction_bets b ON b.market_id = m.id AND b.user_address = $1 AND b.account_mode = $2
-      WHERE $2 = 'DEMO' OR m.real_enabled = true
-      ORDER BY m.created_at DESC, m.id`, [req.address, req.accountMode])
+      WHERE ($2 = 'DEMO' OR m.real_enabled = true) AND ($3 OR NOT m.is_example)
+      ORDER BY m.created_at DESC, m.id`, [req.address, req.accountMode, showExamples()])
     res.json({ markets: result.rows, canManage: isAdmin(req) })
   }))
   router.get('/wallet', wrap(async (req, res) => {
@@ -95,7 +96,7 @@ export function predictionRouter({ pool, requireSession, requireSameOrigin, requ
           WHERE user_address=$1 AND account_mode='REAL' AND created_at > now()-interval '24 hours'`, [req.address])
         if (BigInt(used.rows[0].total) + STAKE > BigInt(account.stake_limit_kobo)) return { error: 'Your rolling 24-hour stake limit would be exceeded.' }
       }
-      const market = await client.query('SELECT status, market_type, real_enabled, closes_at > now() AS is_open FROM prediction_markets WHERE id = $1 FOR UPDATE', [id.data])
+      const market = await client.query('SELECT status, market_type, real_enabled, closes_at > now() AS is_open FROM prediction_markets WHERE id = $1 AND ($2 OR NOT is_example) FOR UPDATE', [id.data, showExamples()])
       if (!market.rowCount || market.rows[0].status !== 'OPEN' || !market.rows[0].is_open ||
           (req.accountMode === 'REAL' && !market.rows[0].real_enabled)) return { error: 'This market is closed or unavailable.' }
       if (market.rows[0].market_type === 'BINARY' && !('choice' in body.data)) return { error: 'Choose True or False.' }

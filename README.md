@@ -2,6 +2,8 @@
 
 A naira-denominated prediction platform built with React, Vite, Express and PostgreSQL.
 
+See the [launch readiness review](docs/launch-readiness.md) for the Polymarket comparison, verification steps and outstanding production requirements.
+
 ## Run locally
 
 Use Node.js 22 or newer.
@@ -33,7 +35,7 @@ Markets close at their configured time. An administrator resolves a closed marke
 
 Set PREDICTION_ADMIN_EMAILS to a comma-separated list of administrator emails and PREDICTION_ADMIN_KEY to a randomly generated secret of at least 32 characters. An administrator signs in with an allowed email and enters the key in Market management on the Prediction markets page. The key is sent with protected administration requests and is held in component memory. Serve production traffic over HTTPS.
 
-Example markets are installed by migration 006. They are illustrative and should be reviewed before use.
+Example markets are installed by migrations 006 and 011 for development. Production hides these examples from discovery and member predictions. Create reviewed markets through Market management.
 
 ## Money and production readiness
 

@@ -34,8 +34,12 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-support@example.com}
       EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-support@example.com}
+      REAL_MONEY_ENABLED: ${REAL_MONEY_ENABLED:-false}
+      PAYSTACK_BETTING_APPROVED: ${PAYSTACK_BETTING_APPROVED:-false}
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      COMPLIANCE_GATEWAY_SECRET: ${COMPLIANCE_GATEWAY_SECRET:-}
     ports:
-      - "${PORT:-3000}:3000"
+      - "127.0.0.1:${PORT:-3000}:3000"
     depends_on:
       db:
         condition: service_healthy

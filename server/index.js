@@ -12,10 +12,13 @@ import { z } from 'zod'
 import { pool } from './db.js'
 import { predictionRouter } from './predictions.js'
 import { discoveryRouter } from './discovery.js'
+import { productionConfigErrors } from './config-validation.js'
 import { accountRouter, paymentWebhook } from './accounts.js'
 import { TERMS_VERSION } from '../shared/policies.js'
 
 const app = express()
+const configErrors = productionConfigErrors(process.env)
+if (configErrors.length) throw new Error('Invalid production configuration: ' + configErrors.join(' '))
 const production = process.env.NODE_ENV === 'production'
 const appOrigin = new URL(process.env.APP_ORIGIN || 'http://localhost:5173').origin
 const appHost = new URL(appOrigin).host
@@ -97,6 +100,8 @@ const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeader
 const resetRequestLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Too many reset requests. Try again later.' } })
 const resetConfirmLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Too many code attempts. Request a new code later.' } })
 const supportLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Too many support requests. Please try again later.' } })
+const discoveryLimiter = rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: 'draft-7', legacyHeaders: false })
+app.use('/api/discover', discoveryLimiter, discoveryRouter({ pool }))
 app.use('/api', apiLimiter)
 
 function requireSameOrigin(req, res, next) {
@@ -176,8 +181,11 @@ app.patch('/api/admin/support/:id', requireSameOrigin, requireSession, requireAd
 }))
 
 app.get('/healthz', asyncRoute(async (_req, res) => {
-  await pool.query('SELECT 1')
-  res.json({ status: 'ok', database: 'connected' })
+  try {
+    const schema = await pool.query("SELECT 1 FROM schema_migrations WHERE id='012_discovery_readiness'")
+    if (!schema.rowCount) return res.status(503).json({ status:'not_ready' })
+    res.json({ status: 'ok', database: 'connected' })
+  } catch { res.status(503).json({ status:'not_ready' }) }
 }))
 
 app.post('/api/auth/password-reset/request', requireSameOrigin, resetRequestLimiter, asyncRoute(async (req, res) => {
@@ -418,7 +426,6 @@ app.post('/api/feed/:id/reactions', requireSameOrigin, requireSession, asyncRout
 
 app.use('/api/accounts', accountRouter({ pool, requireSession, requireSameOrigin, requireTerms, requireAdmin, appOrigin }))
 app.use('/api/predictions', predictionRouter({ pool, requireSession, requireSameOrigin, requireTerms }))
-app.use('/api/discover', discoveryRouter({ pool }))
 app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }))
 
 const distDir = path.resolve(dirname, '../dist')
@@ -458,7 +465,8 @@ async function startServer() {
 
   while (!shuttingDown && Date.now() < deadline) {
     try {
-      await pool.query('SELECT 1')
+      const schema = await pool.query("SELECT 1 FROM schema_migrations WHERE id='012_discovery_readiness'")
+      if (!schema.rowCount) throw new Error('Run npm run db:migrate before starting the API.')
       databaseError = null
       break
     } catch (error) {

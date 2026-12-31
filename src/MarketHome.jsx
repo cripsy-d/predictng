@@ -16,21 +16,46 @@ function outcomes(market) {
 function useDiscovery() {
   const [data,setData] = useState({ markets:[], activity:[], loading:true, error:false })
   useEffect(() => {
-    let active = true
+    let active = true, timer, tag, inFlight = false, failures = 0
     const controller = new AbortController()
     async function refresh() {
+      if (!active || document.hidden || inFlight) return
+      inFlight = true
       try {
-        const responses = await Promise.all(['markets','activity'].map(path => fetch('/api/discover/'+path, { signal:controller.signal, cache:'no-store' })))
-        if (responses.some(r => !r.ok)) throw Error('Discovery unavailable')
-        const [markets, activity] = await Promise.all(responses.map(r => r.json()))
-        if (active) setData({ markets:markets.markets, activity:activity.activity, loading:false, error:false })
+        const response = await fetch('/api/discover/snapshot', { signal:controller.signal, cache:'no-store',
+          headers:tag ? { 'If-None-Match':tag } : {} })
+        if (response.status !== 304) {
+          if (!response.ok) throw Error('Discovery unavailable')
+          const snapshot = await response.json()
+          tag = response.headers.get('ETag')
+          if (active) setData({ ...snapshot, loading:false, error:false })
+        } else if (active && failures) {
+          setData(old => ({ ...old, error:false }))
+        }
+        failures = 0
       } catch {
+        failures++
         if (active) setData(old => ({ ...old, loading:false, error:true }))
+      } finally {
+        inFlight = false
+        if (active) {
+          clearTimeout(timer)
+          timer = setTimeout(refresh, Math.min(60000, 15000 * 2 ** Math.min(failures, 2)))
+        }
       }
     }
+    const resume = () => {
+      clearTimeout(timer)
+      if (!document.hidden) void refresh()
+    }
     void refresh()
-    const timer = setInterval(refresh, 15000)
-    return () => { active = false; controller.abort(); clearInterval(timer) }
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('online', resume)
+    return () => {
+      active = false; controller.abort(); clearTimeout(timer)
+      document.removeEventListener('visibilitychange', resume)
+      window.removeEventListener('online', resume)
+    }
   }, [])
   return data
 }
@@ -56,7 +81,12 @@ function TrendChart({ market, outcome }) {
   if (!market || !outcome) return null
   const actual = Boolean(history && history.length)
   const values = actual ? history.map(p => p.shares[outcome.key] || 0) : [20,24,22,32,29,42,46,39,55,58,53,66,61,64,60,72,68,75]
-  const points = values.map((v,i) => [8 + i * 384 / Math.max(1,values.length-1), 150 - v * 1.3])
+  const start = actual ? new Date(history[0].time).getTime() : 0
+  const duration = actual ? new Date(history.at(-1).time).getTime() - start : 0
+  const points = values.map((v,i) => [
+    8 + (actual && duration ? (new Date(history[i].time).getTime()-start)/duration : i/Math.max(1,values.length-1)) * 384,
+    150 - v * 1.3,
+  ])
   let path = 'M '+points[0][0]+' '+points[0][1]
   for (let i=1;i<points.length;i++) {
     const [x,y] = points[i], [px,py] = points[i-1], mid = (px+x)/2
@@ -143,7 +173,8 @@ export default function MarketHome() {
     <section className="mh-content" id="main-markets" onMouseEnter={()=>setPaused(true)} onMouseLeave={()=>setPaused(false)} onFocus={()=>setPaused(true)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setPaused(false)}}>
       <div className="mh-spotlight">
         <div className="mh-panel-title"><span className="mh-title-icon"><Activity size={23}/></span><div><div className="mh-eyebrow">KAWFEE ODDS · DEMO MARKETS</div><h1>{category==='Trending'?'Market spotlight':category}</h1></div></div>
-        {loading?<p className="mh-empty">Loading markets…</p>:error?<p className="mh-empty">Market updates are temporarily unavailable. Retrying automatically.</p>:!market?<p className="mh-empty">No matching markets yet. Try another category or search.</p>:
+        {error && markets.length>0 && <p className="mh-chart-label" role="status">Updates are delayed. Retrying automatically.</p>}
+        {loading?<p className="mh-empty">Loading markets…</p>:error && !markets.length?<p className="mh-empty" role="status">Market updates are temporarily unavailable. Retrying automatically.</p>:!market?<p className="mh-empty">No matching markets yet. Try another category or search.</p>:
           <div className="mh-spot-grid">
             <div className="mh-market-list">{featured.map(m=>{
               const Icon=categoryIcons[m.category] || Compass
@@ -152,7 +183,7 @@ export default function MarketHome() {
               </button>
             })}</div>
             <div className="mh-detail" key={market.id}>
-              <div className="mh-detail-top"><span>{market.title.startsWith('Example · ') ? 'Example market' : 'Selected market'}</span><a href={marketLink(market.id)}>View market <ArrowRight size={15}/></a></div>
+              <div className="mh-detail-top"><span>{market.is_example ? 'Example market' : 'Selected market'}</span><a href={marketLink(market.id)}>View market <ArrowRight size={15}/></a></div>
               <h2>{market.title.replace(/^Example · /,'')}</h2>
               <div className="mh-outcomes">{choices.map(o=><button key={o.key} aria-pressed={outcome?.key===o.key} onClick={()=>setOutcomeKey(o.key)}>{o.label}</button>)}</div>
               <TrendChart market={market} outcome={outcome}/>
@@ -164,9 +195,9 @@ export default function MarketHome() {
       <aside className="mh-sidebar">
         <div className="mh-update"><div className="mh-update-head"><span><span className="mh-live-dot"/> {activity.length?'Demo activity':'Market updates'}</span><Activity size={18}/></div>
           {currentActivity?<div className="mh-slide" key={currentActivity.market_id+'-'+activityIndex}>
-            <small>{activity.length?'DEMO PREDICTION':'MARKET SPOTLIGHT'}</small>
+            <small>{activity.length?'DEMO ACTIVITY':'MARKET SPOTLIGHT'}</small>
             <a href={marketLink(currentActivity.market_id)}>{currentActivity.title.replace(/^Example · /,'')}</a>
-            <p>{activity.length?currentActivity.outcome+' · '+money(currentActivity.stake_kobo)+' · '+shortTime(currentActivity.created_at):currentActivity.category+' · Explore outcomes'}</p>
+            <p>{activity.length?currentActivity.outcome+' · '+currentActivity.predictions+' prediction'+(currentActivity.predictions===1?'':'s')+' · '+money(currentActivity.stake_kobo)+' · '+shortTime(currentActivity.created_at):currentActivity.category+' · Explore outcomes'}</p>
           </div>:<p className="mh-empty">Updates will appear when markets are available.</p>}
           <div className="mh-update-controls"><button onClick={()=>setActivityIndex(i=>(i-1+Math.max(1,items.length))%Math.max(1,items.length))} aria-label="Previous update"><ChevronLeft size={16}/></button><span>{items.length?activityIndex%items.length+1:0} / {items.length}</span><button onClick={()=>setActivityIndex(i=>(i+1)%Math.max(1,items.length))} aria-label="Next update"><ChevronRight size={16}/></button></div>
         </div>
