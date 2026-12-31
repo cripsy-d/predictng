@@ -50,6 +50,16 @@ export default function PredictionApp() {
     return categories.includes(requested) ? requested : 'All'
   })
   const [search,setSearch] = useState('')
+  const [focusedMarket,setFocusedMarket] = useState(()=> {
+    const id = new URLSearchParams(location.search).get('market')
+    return id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id : null
+  })
+  function clearFocusedMarket() {
+    setFocusedMarket(null)
+    const url = new URL(location.href)
+    url.searchParams.delete('market')
+    history.replaceState(null, '', url)
+  }
   const [statusFilter,setStatusFilter] = useState('Open')
   async function refresh() {
     const requestedMode = activeAccountMode
@@ -135,7 +145,7 @@ export default function PredictionApp() {
   const canTransact = mode === 'DEMO' || Boolean(account?.enabled && account.locationAllowed &&
     account.account?.status === 'APPROVED' && new Date(account.account.verification_expires_at) > new Date() &&
     !account.account.excluded_permanently && !(new Date(account.account.excluded_until || 0) > new Date()))
-  const visible = markets.filter(m => (statusFilter === 'All' || (statusFilter === 'Open' ? isOpen(m) : !isOpen(m))) && (category === 'All' || m.category === category) && m.title.toLowerCase().includes(search.toLowerCase()))
+  const visible = markets.filter(m => (!focusedMarket || m.id === focusedMarket) && (statusFilter === 'All' || (statusFilter === 'Open' ? isOpen(m) : !isOpen(m))) && (category === 'All' || m.category === category) && m.title.toLowerCase().includes(search.toLowerCase()))
   if (loading) return <div className="app-loading" role="status">Loading your dashboard…</div>
   if (user && !user.termsAccepted) return <div className="consent-screen"><section className="bet-dialog">
     <div className="eyebrow-pred">ACCOUNT UPDATE</div><h1>Review the terms</h1>
@@ -182,10 +192,11 @@ export default function PredictionApp() {
         </>}
         {page === 'markets' && <>
           <PageTitle eyebrow="EXPLORE" title="Prediction markets" text="Choose an outcome and review its resolution criteria before predicting."/>
+          {focusedMarket && <div className="market-tools"><span>Showing the selected market</span><button className="outline-pred" onClick={clearFocusedMarket}>Show all markets</button></div>}
           <div className="market-tools"><label className="search-box"><Search size={18}/><input placeholder="Search markets" value={search} onChange={e => setSearch(e.target.value)}/></label><select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} aria-label="Market status"><option>Open</option><option>Closed</option><option>All</option></select></div>
           <div className="category-row" aria-label="Market categories">{categories.map(c => {
             const Icon=categoryIcons[c]
-            return <button key={c} aria-pressed={category===c} className={category === c ? 'active' : ''} onClick={() => setCategory(c)}>{Icon && <Icon size={14}/>} {c}</button>
+            return <button key={c} aria-pressed={category===c} className={category === c ? 'active' : ''} onClick={() => {setCategory(c); if (focusedMarket) clearFocusedMarket()}}>{Icon && <Icon size={14}/>} {c}</button>
           })}</div>
           <div className="market-grid">{visible.map(m => <MarketCard key={m.id} market={m} onBet={openBet} disabled={!canTransact}/>)}</div>
           {!visible.length && <Empty text="No markets match your filters."/>}

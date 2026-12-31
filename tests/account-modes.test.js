@@ -5,6 +5,7 @@ import { PGlite } from '@electric-sql/pglite'
 import express from 'express'
 import { accountRouter, paymentWebhook } from '../server/accounts.js'
 import { predictionRouter } from '../server/predictions.js'
+import { discoveryRouter } from '../server/discovery.js'
 import crypto from 'node:crypto'
 
 test('demo and verified real balances remain separate', async () => {
@@ -51,6 +52,7 @@ test('demo and verified real balances remain separate', async () => {
     const allow = (req,res,next) => next()
     app.use('/accounts', accountRouter({pool, requireSession:session, requireSameOrigin:allow, requireTerms:allow, requireAdmin:allow, appOrigin:'http://localhost'}))
     app.use('/predictions', predictionRouter({pool,requireSession:session,requireSameOrigin:allow,requireTerms:allow}))
+    app.use('/discover', discoveryRouter({pool}))
     app.use((err,req,res,next)=>{ console.error(err); res.status(500).json({error:err.message}) })
     server = app.listen(0)
     await new Promise(resolve=>server.once('listening',resolve))
@@ -110,6 +112,19 @@ test('demo and verified real balances remain separate', async () => {
     assert.equal((await call('/predictions/markets/'+custom.data.id+'/bets','POST',{optionId:crypto.randomUUID()})).code,409)
     assert.equal((await call('/predictions/markets/'+custom.data.id+'/bets','POST',{optionId:customMarket.options[1].id})).code,201)
     assert.equal((await call('/predictions/markets/'+custom.data.id+'/bets','POST',{optionId:customMarket.options[0].id},'REAL')).code,201)
+    const discovery = (await call('/discover/markets')).data.markets.find(m=>m.id===custom.data.id)
+    assert.equal(discovery.participants,1)
+    assert.equal(discovery.total_kobo,'100000')
+    assert.equal(discovery.options[0].total_kobo,'0')
+    assert.equal(discovery.options[1].total_kobo,'100000')
+    assert.equal('user_address' in discovery,false)
+    const activity = (await call('/discover/activity')).data.activity
+    assert.equal(activity.filter(a=>a.market_id===custom.data.id).length,1)
+    assert.equal(activity.find(a=>a.market_id===custom.data.id).outcome,'Bayo')
+    assert.equal('user_address' in activity[0],false)
+    const history = (await call('/discover/markets/'+custom.data.id+'/history')).data.history
+    assert.equal(history.at(-1).shares[customMarket.options[1].id],100)
+    assert.equal((await call('/discover/markets/not-a-uuid/history')).code,400)
     const updated = (await call('/predictions/markets')).data.markets.find(m=>m.id===custom.data.id)
     assert.equal(updated.options[1].total_kobo,'100000')
     assert.equal((await call('/predictions/wallet')).data.bets.find(b=>b.option_id===customMarket.options[1].id).option_label,'Bayo')

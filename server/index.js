@@ -11,6 +11,7 @@ import { rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
 import { pool } from './db.js'
 import { predictionRouter } from './predictions.js'
+import { discoveryRouter } from './discovery.js'
 import { accountRouter, paymentWebhook } from './accounts.js'
 import { TERMS_VERSION } from '../shared/policies.js'
 
@@ -417,6 +418,7 @@ app.post('/api/feed/:id/reactions', requireSameOrigin, requireSession, asyncRout
 
 app.use('/api/accounts', accountRouter({ pool, requireSession, requireSameOrigin, requireTerms, requireAdmin, appOrigin }))
 app.use('/api/predictions', predictionRouter({ pool, requireSession, requireSameOrigin, requireTerms }))
+app.use('/api/discover', discoveryRouter({ pool }))
 app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }))
 
 const distDir = path.resolve(dirname, '../dist')

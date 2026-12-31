@@ -4,6 +4,7 @@ import { TERMS_VERSION } from '../shared/policies.js'
 import { MARKET_CATEGORIES } from '../shared/market-categories.js'
 import BrandMark from './BrandMark.jsx'
 import { categoryIcons } from './categoryIcons.jsx'
+import MarketHome from './MarketHome.jsx'
 import './public-app.css'
 
 const links = [
@@ -33,6 +34,8 @@ function destination() {
     if (legacy[url.pathname.toLowerCase()]) return '/dashboard.html#' + legacy[url.pathname.toLowerCase()]
     if (!['/dashboard.html','/index.html'].includes(url.pathname)) return '/dashboard.html'
     const category = url.searchParams.get('category')
+    const market = url.searchParams.get('market')
+    if (market && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(market)) return '/dashboard.html?market='+market+'#/markets'
     return '/dashboard.html' + (MARKET_CATEGORIES.includes(category) ? '?category='+encodeURIComponent(category) : '') + (url.hash || (MARKET_CATEGORIES.includes(category) ? '#/markets' : ''))
   } catch { return '/dashboard.html' }
 }
@@ -86,22 +89,8 @@ function AboutFeature() {
   </div></section>
 }
 function Welcome() {
-  const [example,setExample] = useState(null)
   return <main id="main">
-    <section className="welcome-hero public-container">
-      <div className="welcome-copy"><div className="public-kicker"><span/> PREDICTION PLATFORM</div>
-        <h1>Explore questions.<br/><em>Predict outcomes.</em></h1>
-        <p>Explore questions, compare named outcomes or True/False choices, and follow the results from your dashboard.</p>
-        <div className="welcome-actions"><a className="public-button" href="/signup.html">Create your account <ArrowRight size={18}/></a><a className="public-secondary" href="/how-it-works.html">See how it works</a></div>
-        <div className="welcome-note"><ShieldCheck size={17}/> ₦1,000 per prediction · Demo and real modes</div>
-      </div>
-      <div className="welcome-art"><div className="art-image" aria-hidden="true"/><div className="art-ring ring-one"/><div className="art-ring ring-two"/>
-        <div className="example-card"><div className="example-top"><span className="example-dot"/> INTERACTIVE EXAMPLE</div>
-          <strong>Who wins the exhibition debate?</strong><div className="example-choices">{['Ada','Bayo','Draw'].map(v=><button key={v} aria-pressed={example===v} onClick={()=>setExample(v)}>{v}</button>)}</div>
-          <small aria-live="polite">{example===null?'Try a choice · No stake placed':'Example selected · No stake placed'}</small>
-        </div>
-      </div>
-    </section>
+    <MarketHome/>
     <CategoryShowcase/>
     <section className="public-section steps-section"><div className="public-container"><div className="section-heading-public"><div><div className="public-kicker"><span/> THE PROCESS</div><h2>How it works</h2></div><a className="inline-link" href="/how-it-works.html">Read the guide <ArrowRight size={16}/></a></div>
       <div className="public-steps">{steps.map(([Icon,title,desc],i)=><article key={title}><div className="step-top"><span className="step-icon"><Icon size={22}/></span><small>0{i+1}</small></div><h3>{title}</h3><p>{desc}</p></article>)}</div>
@@ -252,5 +241,5 @@ function Information({page}) {
 export default function PublicApp() {
   const page=pageName()
   useEffect(()=>{document.title=(page==='welcome'?'Prediction markets':page.replaceAll('-',' ').replace(/^./,c=>c.toUpperCase()))+' — Kawfee Odds'},[page])
-  return <div className="public-site"><Header page={page}/>{page==='welcome'?<Welcome/>:page==='login'||page==='signup'?<Auth mode={page}/>:page==='forgot-password'?<Reset/>:<Information page={page}/>}<Footer/></div>
+  return <div className="public-site">{page!=='welcome' && <Header page={page}/>}{page==='welcome'?<Welcome/>:page==='login'||page==='signup'?<Auth mode={page}/>:page==='forgot-password'?<Reset/>:<Information page={page}/>}<Footer/></div>
 }
