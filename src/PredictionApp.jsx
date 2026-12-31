@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react'
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, BarChart3, Check, CheckCircle2, ChevronRight, CircleHelp, Clock3, LayoutDashboard, LogOut, Menu, MessageCircle, Plus, Search, ShieldCheck, Target, UserRound, Wallet, X } from 'lucide-react'
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, BarChart3, Check, CheckCircle2, ChevronRight, CircleHelp, Clock3, LayoutDashboard, LogOut, Menu, MessageCircle, Newspaper, Plus, Search, ShieldCheck, Target, UserRound, Wallet, X } from 'lucide-react'
 import './prediction.css'
 import { TERMS_VERSION } from '../shared/policies.js'
 import { MARKET_CATEGORIES } from '../shared/market-categories.js'
 import BrandMark from './BrandMark.jsx'
 import { categoryIcons } from './categoryIcons.jsx'
+import NewsSpotlight, { RelatedNews } from './NewsSpotlight.jsx'
 
 const navigation = [
   ['overview','Dashboard',LayoutDashboard], ['markets','Prediction markets',BarChart3],
+  ['news','Live news',Newspaper],
   ['portfolio','My predictions',Target], ['wallet','Naira wallet',Wallet],
   ['community','Community',MessageCircle], ['profile','Profile',UserRound],
   ['guide','How it works',CircleHelp],
@@ -176,7 +178,7 @@ export default function PredictionApp() {
         {mode === 'REAL' && !canTransact && <div className="error-banner">Real-money activity is unavailable. Your wallet history remains accessible.</div>}
         {mode === 'REAL' && (account?.account?.excluded_permanently || new Date(account?.account?.excluded_until || 0) > new Date()) && <div className="error-banner">Your real account is self-excluded.</div>}
         {error && <div className="error-banner" role="alert">{error}<button onClick={() => {setError(''); refresh().catch(e => setError(e.message))}}>Retry</button></div>}
-        {mode === 'REAL' && !account?.account ? <RealAccount account={account} onRefresh={refreshAccount}/> : <div className="page-transition" key={page + mode}>
+        {mode === 'REAL' && !account?.account && page !== 'news' ? <RealAccount account={account} onRefresh={refreshAccount}/> : <div className="page-transition" key={page + mode}>
         {page === 'overview' && <>
           {mode === 'REAL' && account?.account?.status !== 'APPROVED' && <RealAccount account={account} onRefresh={refreshAccount}/>}
           <div className="pred-heading"><div><div className="eyebrow-pred">YOUR DASHBOARD</div><h1>Welcome{user?.name ? ', ' + user.name.split(' ')[0] : ' back'}.</h1><p>Explore outcomes, track your predictions, and manage your balance.</p></div></div>
@@ -186,10 +188,12 @@ export default function PredictionApp() {
             <Summary icon={Target} label="Your predictions" value={wallet?.bets.length || 0} onClick={() => navigate('portfolio')}/>
             <Summary icon={BarChart3} label="Open markets" value={openMarkets.length} onClick={() => navigate('markets')}/>
           </div>
+          <NewsSpotlight compact/>
           <SectionTitle title="Open markets" action={() => navigate('markets')}/>
           <div className="market-grid">{openMarkets.slice(0,3).map(m => <MarketCard key={m.id} market={m} onBet={openBet} disabled={!canTransact}/>)}</div>
           {!openMarkets.length && <Empty text="No open markets right now."/>}
         </>}
+        {page === 'news' && <NewsSpotlight canManage={canManage} canSubmit/>}
         {page === 'markets' && <>
           <PageTitle eyebrow="EXPLORE" title="Prediction markets" text="Choose an outcome and review its resolution criteria before predicting."/>
           {focusedMarket && <div className="market-tools"><span>Showing the selected market</span><button className="outline-pred" onClick={clearFocusedMarket}>Show all markets</button></div>}
@@ -327,6 +331,7 @@ function MarketCard({market:m,onBet,disabled}) {
   return <article className="market-card">
     <div className="market-meta"><span>{m.category}</span><small><Clock3 size={13}/>{open ? 'Closes ' + date(m.closes_at) : m.status === 'OPEN' ? 'Awaiting result' : 'Resolved ' + m.status}</small></div>
     <h3>{m.title}</h3><p className="market-description">{m.description}</p>
+    <RelatedNews category={m.category} collapsible/>
     <div className="pool-line"><span>Pool</span><strong>{money(m.total_kobo)}</strong></div>
     {m.market_type === 'CUSTOM' ? <>
       <div className="outcome-list">{m.options.map(o=>{

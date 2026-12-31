@@ -5,10 +5,11 @@ import { MARKET_CATEGORIES } from '../shared/market-categories.js'
 import BrandMark from './BrandMark.jsx'
 import { categoryIcons } from './categoryIcons.jsx'
 import MarketHome from './MarketHome.jsx'
+import NewsSpotlight from './NewsSpotlight.jsx'
 import './public-app.css'
 
 const links = [
-  ['/about.html','About'], ['/how-it-works.html','How it works'], ['/rules.html','Market rules'], ['/help.html','Help'],
+  ['/news.html','Live news'], ['/about.html','About'], ['/how-it-works.html','How it works'], ['/rules.html','Market rules'], ['/help.html','Help'],
 ]
 const policies = [
   ['/terms.html','Terms & Conditions'], ['/privacy.html','Privacy Notice'],
@@ -89,6 +90,7 @@ function AboutFeature() {
 function Welcome() {
   return <main id="main">
     <MarketHome/>
+    <div className="news-home-wrap"><NewsSpotlight compact/></div>
     <CategoryShowcase/>
     <section className="public-section steps-section"><div className="public-container"><div className="section-heading-public"><div><div className="public-kicker"><span/> THE PROCESS</div><h2>How it works</h2></div><a className="inline-link" href="/how-it-works.html">Read the guide <ArrowRight size={16}/></a></div>
       <div className="public-steps">{steps.map(([Icon,title,desc],i)=><article key={title}><div className="step-top"><span className="step-icon"><Icon size={22}/></span><small>0{i+1}</small></div><h3>{title}</h3><p>{desc}</p></article>)}</div>
@@ -239,5 +241,5 @@ function Information({page}) {
 export default function PublicApp() {
   const page=pageName()
   useEffect(()=>{document.title=(page==='welcome'?'Prediction markets':page.replaceAll('-',' ').replace(/^./,c=>c.toUpperCase()))+' — Kawfee Odds'},[page])
-  return <div className="public-site">{page!=='welcome' && <Header page={page}/>}{page==='welcome'?<Welcome/>:page==='login'||page==='signup'?<Auth mode={page}/>:page==='forgot-password'?<Reset/>:<Information page={page}/>}<Footer/></div>
+  return <div className="public-site">{page!=='welcome' && <Header page={page}/>}{page==='welcome'?<Welcome/>:page==='news'?<main id="main" className="news-home-wrap"><NewsSpotlight/></main>:page==='login'||page==='signup'?<Auth mode={page}/>:page==='forgot-password'?<Reset/>:<Information page={page}/>}<Footer/></div>
 }

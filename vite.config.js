@@ -11,6 +11,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     build: { rollupOptions: { input: {
       index: resolve(process.cwd(), 'index.html'),
+      news: resolve(process.cwd(), 'news.html'),
       welcome: resolve(process.cwd(), 'web.html'),
       auth: resolve(process.cwd(), 'auth.html'),
       login: resolve(process.cwd(), 'login.html'),

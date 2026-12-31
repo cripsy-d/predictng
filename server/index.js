@@ -13,12 +13,14 @@ import { pool } from './db.js'
 import { predictionRouter } from './predictions.js'
 import { discoveryRouter } from './discovery.js'
 import { productionConfigErrors } from './config-validation.js'
+import { configuredNewsFeeds, newsRouter, startNewsWorker } from './news.js'
 import { accountRouter, paymentWebhook } from './accounts.js'
 import { TERMS_VERSION } from '../shared/policies.js'
 
 const app = express()
 const configErrors = productionConfigErrors(process.env)
 if (configErrors.length) throw new Error('Invalid production configuration: ' + configErrors.join(' '))
+const newsFeeds = configuredNewsFeeds()
 const production = process.env.NODE_ENV === 'production'
 const appOrigin = new URL(process.env.APP_ORIGIN || 'http://localhost:5173').origin
 const appHost = new URL(appOrigin).host
@@ -182,7 +184,7 @@ app.patch('/api/admin/support/:id', requireSameOrigin, requireSession, requireAd
 
 app.get('/healthz', asyncRoute(async (_req, res) => {
   try {
-    const schema = await pool.query("SELECT 1 FROM schema_migrations WHERE id='012_discovery_readiness'")
+    const schema = await pool.query("SELECT 1 FROM schema_migrations WHERE id='013_news_spotlights'")
     if (!schema.rowCount) return res.status(503).json({ status:'not_ready' })
     res.json({ status: 'ok', database: 'connected' })
   } catch { res.status(503).json({ status:'not_ready' }) }
@@ -426,6 +428,7 @@ app.post('/api/feed/:id/reactions', requireSameOrigin, requireSession, asyncRout
 
 app.use('/api/accounts', accountRouter({ pool, requireSession, requireSameOrigin, requireTerms, requireAdmin, appOrigin }))
 app.use('/api/predictions', predictionRouter({ pool, requireSession, requireSameOrigin, requireTerms }))
+app.use('/api/news', newsRouter({ pool, feeds:newsFeeds, requireSession, requireSameOrigin, requireTerms, requireAdmin }))
 app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }))
 
 const distDir = path.resolve(dirname, '../dist')
@@ -456,6 +459,7 @@ app.use((error, _req, res, _next) => {
 
 let server
 let shuttingDown = false
+let stopNewsWorker = () => {}
 
 async function startServer() {
   const timeoutMs = Math.max(1_000, Number(process.env.DB_STARTUP_TIMEOUT_MS || 30_000))
@@ -465,7 +469,7 @@ async function startServer() {
 
   while (!shuttingDown && Date.now() < deadline) {
     try {
-      const schema = await pool.query("SELECT 1 FROM schema_migrations WHERE id='012_discovery_readiness'")
+      const schema = await pool.query("SELECT 1 FROM schema_migrations WHERE id='013_news_spotlights'")
       if (!schema.rowCount) throw new Error('Run npm run db:migrate before starting the API.')
       databaseError = null
       break
@@ -488,7 +492,10 @@ async function startServer() {
     return
   }
 
-  server = app.listen(port, '0.0.0.0', () => console.info(`Kawfee Odds API listening on port ${port}; database connected.`))
+  server = app.listen(port, '0.0.0.0', () => {
+    console.info(`Kawfee Odds API listening on port ${port}; database connected.`)
+    stopNewsWorker = startNewsWorker(pool, newsFeeds)
+  })
   server.requestTimeout = 30_000
   server.headersTimeout = 15_000
   server.keepAliveTimeout = 5_000
@@ -502,6 +509,7 @@ async function startServer() {
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     shuttingDown = true
+    stopNewsWorker()
     if (server) server.close(async () => { await pool.end(); process.exit(0) })
     else pool.end().finally(() => process.exit(0))
   })

@@ -3,6 +3,7 @@
 A naira-denominated prediction platform built with React, Vite, Express and PostgreSQL.
 
 See the [launch readiness review](docs/launch-readiness.md) for the Polymarket comparison, verification steps and outstanding production requirements.
+See [Live news spotlights](docs/news-spotlights.md) for feed configuration, moderation and production source requirements.
 
 ## Run locally
 

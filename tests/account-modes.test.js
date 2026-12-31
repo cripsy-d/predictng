@@ -6,6 +6,7 @@ import express from 'express'
 import { accountRouter, paymentWebhook } from '../server/accounts.js'
 import { predictionRouter } from '../server/predictions.js'
 import { discoveryRouter } from '../server/discovery.js'
+import { newsRouter, refreshNewsFeeds } from '../server/news.js'
 import crypto from 'node:crypto'
 
 test('demo and verified real balances remain separate', async () => {
@@ -54,10 +55,33 @@ test('demo and verified real balances remain separate', async () => {
     app.use('/predictions', predictionRouter({pool,requireSession:session,requireSameOrigin:allow,requireTerms:allow}))
     app.use('/discover', discoveryRouter({pool}))
     app.use('/production-discover', discoveryRouter({pool, includeExamples:()=>false}))
+    const newsFeed = {id:'test-news',name:'Test News',topic:'Sports',url:'https://example.org/feed'}
+    const newsAdmin = (req,res,next) => req.get('X-Prediction-Admin-Key')==='news-test-key' ? next() : res.status(403).json({error:'Admin required'})
+    app.use('/news', newsRouter({pool,feeds:[newsFeed],requireSession:session,requireSameOrigin:allow,requireTerms:allow,requireAdmin:newsAdmin}))
     app.use((err,req,res,next)=>{ console.error(err); res.status(500).json({error:err.message}) })
     server = app.listen(0)
     await new Promise(resolve=>server.once('listening',resolve))
     const base = 'http://127.0.0.1:' + server.address().port
+    await refreshNewsFeeds(pool,[newsFeed],async()=>new Response('<rss><channel><item><title>Sports event announced today</title><link>https://example.org/sports</link></item></channel></rss>'))
+    const news = (await (await originalFetch(base+'/news')).json()).items
+    assert.equal(news[0].topic,'Sports')
+    const submission = {topic:'Music',title:'New music event announced',summary:'The event announcement is available from the source.',sourceUrl:'https://example.org/music'}
+    const submitted = await originalFetch(base+'/news/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(submission)})
+    assert.equal(submitted.status,201)
+    const pending = await submitted.json()
+    assert.ok(!(await (await originalFetch(base+'/news')).json()).items.some(n=>n.id===pending.id))
+    const approvePath = base+'/news/'+pending.id+'/approve'
+    assert.equal((await originalFetch(approvePath,{method:'PATCH'})).status,403)
+    const newsHeaders = {'Content-Type':'application/json','X-Prediction-Admin-Key':'news-test-key'}
+    assert.equal((await originalFetch(approvePath,{method:'PATCH',headers:newsHeaders,body:'{}'})).status,200)
+    assert.ok((await (await originalFetch(base+'/news')).json()).items.some(n=>n.id===pending.id))
+    assert.equal((await originalFetch(base+'/news/'+pending.id+'/withdraw',{method:'PATCH',headers:newsHeaders,body:'{}'})).status,200)
+    assert.ok(!(await (await originalFetch(base+'/news')).json()).items.some(n=>n.id===pending.id))
+    await query("UPDATE news_feed_cache SET attempted_at=now()-interval '5 minutes'")
+    await refreshNewsFeeds(pool,[newsFeed],async()=>{throw Error('offline')})
+    const delayed = await (await originalFetch(base+'/news')).json()
+    assert.equal(delayed.delayed,true)
+    assert.ok(delayed.items.some(n=>n.title==='Sports event announced today'))
     async function call(path, method='GET', body, mode='DEMO') {
       const response = await originalFetch(base+path,{method,headers:{'Content-Type':'application/json','X-Account-Mode':mode,'X-Verified-Location':locationHeader},body:body===undefined?undefined:JSON.stringify(body)})
       return {code:response.status, data:await response.json()}

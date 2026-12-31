@@ -57,6 +57,7 @@
 .mh-axis{display:flex;flex-direction:column;justify-content:space-between;font-size:10px;color:var(--mh-muted);padding:10% 0 2%;white-space:nowrap}
 .mh-chart-foot{margin-top:7px;font-size:10px}
 .mh-detail-foot{border-top:1px solid var(--mh-line);margin-top:15px;padding-top:11px;flex-wrap:wrap}
+.mh-related-news,.market-news-link{display:inline-flex;align-items:center;gap:5px;color:#63ded0;font-size:12px;margin-top:10px}
 .mh-controls{border-top:1px solid var(--mh-line);margin-top:20px;padding-top:13px}
 .mh-controls>div,.mh-update-controls{display:flex;align-items:center;gap:6px}
 .mh-controls button,.mh-update-controls button{width:30px;height:30px;border:1px solid var(--mh-line);border-radius:8px}

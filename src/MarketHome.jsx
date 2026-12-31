@@ -3,6 +3,7 @@ import { Activity, ArrowRight, ChevronLeft, ChevronRight, Compass, Flame, Menu, 
 import { MARKET_CATEGORIES } from '../shared/market-categories.js'
 import BrandMark from './BrandMark.jsx'
 import { categoryIcons } from './categoryIcons.jsx'
+import { RelatedNews } from './NewsSpotlight.jsx'
 import './market-home.css'
 
 const marketLink = id => '/dashboard.html?market=' + encodeURIComponent(id) + '#/markets'
@@ -166,7 +167,7 @@ export default function MarketHome() {
         <label className="mh-search"><Search size={20}/><input ref={search} value={query} onChange={e=>{setQuery(e.target.value);setSelected(null);setCategory('Trending')}} placeholder="Search prediction markets" aria-label="Search prediction markets"/>{query?<button onClick={()=>setQuery('')} aria-label="Clear search"><X size={16}/></button>:<kbd>/</kbd>}</label>
         <div className="mh-actions"><a className="mh-how" href="/how-it-works.html"><Compass size={17}/> How it works</a><a className="mh-login" href="/login.html">Log in</a><a className="mh-signup" href="/signup.html">Sign up</a>
           <button className="mh-menu-button" onClick={()=>setMenu(!menu)} aria-expanded={menu} aria-label="More links">{menu?<X size={21}/>:<Menu size={21}/>}</button></div>
-        {menu && <nav className="mh-menu"><a href="/about.html">About</a><a href="/how-it-works.html">How it works</a><a href="/rules.html">Market rules</a><a href="/responsible-play.html">Responsible play</a><a href="/help.html">Help & support</a><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a></nav>}
+          {menu && <nav className="mh-menu"><a href="/news.html">Live news</a><a href="/about.html">About</a><a href="/how-it-works.html">How it works</a><a href="/rules.html">Market rules</a><a href="/responsible-play.html">Responsible play</a><a href="/help.html">Help & support</a><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a></nav>}
       </div>
       <nav className="mh-nav" aria-label="Market categories">{['Trending','New','Live activity',...MARKET_CATEGORIES].map(c=><button key={c} className={category===c?'active':''} aria-pressed={category===c} onClick={()=>chooseCategory(c)}>{c==='Live activity' && <span className="mh-live-dot"/>}{c}</button>)}</nav>
     </header>
@@ -188,6 +189,7 @@ export default function MarketHome() {
               <div className="mh-outcomes">{choices.map(o=><button key={o.key} aria-pressed={outcome?.key===o.key} onClick={()=>setOutcomeKey(o.key)}>{o.label}</button>)}</div>
               <TrendChart market={market} outcome={outcome}/>
               <div className="mh-detail-foot"><span>{money(market.total_kobo)} demo stakes</span><span>{market.participants} predictions</span></div>
+              <RelatedNews category={market.category}/>
             </div>
           </div>}
         <div className="mh-controls"><span>Explore featured markets</span><div><button onClick={()=>step(-1)} aria-label="Previous market" disabled={filtered.length<2}><ChevronLeft size={17}/></button><button onClick={()=>step(1)} aria-label="Next market" disabled={filtered.length<2}><ChevronRight size={17}/></button><button onClick={()=>setPlaying(!playing)} aria-label={playing?'Pause sliding updates':'Play sliding updates'}>{playing?<Pause size={16}/>:<Play size={16}/>}</button></div></div>
