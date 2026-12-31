@@ -74,15 +74,13 @@ function CategoryShowcase() {
     <p className="category-note">Shares and Crypto are prediction topics. Kawfee Odds does not exchange or custody those assets.</p>
   </section>
 }
-function BirdGallery() {
-  return <div className="bird-gallery" aria-label="Colors and birds inspiring Kawfee Odds">
-    <img src="/bird-turquoise.jpg" alt="Turquoise and copper bird" loading="lazy"/>
-    <img src="/bird-forest.jpg" alt="Black and white crested bird in a forest" loading="lazy"/>
-    <img src="/bird-woodpecker.jpg" alt="Red-crested woodpecker on a tree" loading="lazy"/>
+function BirdPortrait() {
+  return <div className="bird-portrait">
+    <img src="/bird-turquoise.jpg" alt="The turquoise and copper bird that inspires Kawfee Odds" loading="lazy"/>
   </div>
 }
 function AboutFeature() {
-  return <section className="public-container about-feature"><BirdGallery/><div>
+  return <section className="public-container about-feature"><BirdPortrait/><div>
     <div className="public-kicker"><span/> ABOUT THE PLATFORM</div><h2>Meet Kawfee Odds</h2>
     <p>Explore questions about sport, technology, markets and public events. Compare possible outcomes, make a prediction and follow the result in your dashboard.</p>
     <a className="inline-link" href="/about.html">About Kawfee Odds <ArrowRight size={16}/></a>
@@ -233,7 +231,7 @@ function Information({page}) {
   if(!doc) return <main id="main" className="simple-form-wrap"><h1>Page not found</h1><a href="/index.html">Return home</a></main>
   return <main id="main" className="public-container info-layout"><div className="info-heading"><div className="public-kicker"><span/> KAWFEE ODDS INFORMATION</div><h1>{doc.title}</h1><p>{doc.intro}</p></div>
     <div className="info-columns"><aside className="info-nav" aria-label="Information pages">{[['/about.html','About'],['/how-it-works.html','How it works'],...policies].map(([href,label])=><a key={href} href={href} aria-current={href==='/'+page+'.html'?'page':undefined}>{label}</a>)}</aside>
-      <article className="info-body">{page==='about' && <BirdGallery/>}{doc.sections.map(([title,body])=><section key={title}><h2>{title}</h2><p>{body}</p></section>)}
+      <article className="info-body">{page==='about' && <BirdPortrait/>}{doc.sections.map(([title,body])=><section key={title}><h2>{title}</h2><p>{body}</p></section>)}
         {page==='privacy' && <p><a href="https://ndpc.gov.ng/" target="_blank" rel="noreferrer">Nigeria Data Protection Commission ↗</a></p>}
         <a className="inline-link" href="/help.html"><HelpCircle size={16}/> Get help <ArrowRight size={15}/></a>
       </article></div></main>
